@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WindowPilot.Core/WindowPilot.Core.csproj" />
+    <Project Path="src/WindowPilot/WindowPilot.csproj" />
+  </Folder>
+</Solution>
