@@ -122,7 +122,7 @@ public sealed partial class MainWindow : Window
                     _preferences.Save();
                     ApplyTheme();
                 }),
-                "Centering" => new CenteringPage(),
+                "Centering" => new CenteringPage(_preferences, UpdateWarning),
                 "Rules" => new RulesPage(),
                 "Panel" => new PanelPage(),
                 "Hotkeys" => new HotkeysPage(_hotkeys, UpdateWarning),

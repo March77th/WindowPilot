@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
+using WindowPilot.Core;
 
 namespace WindowPilot.Services;
 
@@ -20,6 +21,12 @@ internal sealed class Preferences
     public string Page { get; set; } = "General";
     public WindowBounds? Bounds { get; set; }
     public int[] Bindings { get; set; } = Hotkeys.Defaults;
+
+    public CenteringOptions Centering { get; private set; } = new();
+    public WindowMatch[] Blacklist { get; private set; } = [new("ShellExperienceHost.exe", "Windows.UI.Core.CoreWindow", "Windows 通知中心")];
+    public WindowMatch[] Whitelist { get; private set; } = [];
+    public SizeRule[] Rules { get; private set; } = [];
+    public string Display { get; private set; } = "original";
 
     public void Load()
     {
@@ -48,6 +55,16 @@ internal sealed class Preferences
                     throw new JsonException();
                 }
                 Page = data["ui"]?["page"]?.GetValue<string>() ?? "General";
+                Centering = data["centering"]?.Deserialize<CenteringOptions>(Json) ?? Centering;
+                Blacklist = data["blacklist"]?.Deserialize<WindowMatch[]>(Json) ?? Blacklist;
+                Whitelist = data["whitelist"]?.Deserialize<WindowMatch[]>(Json) ?? Whitelist;
+                Rules = data["rules"]?.Deserialize<SizeRule[]>(Json) ?? Rules;
+                Display = data["machine"]?["display"]?.GetValue<string>() ?? Display;
+                if (Centering.Threshold is < 0 or > 100 || Blacklist.Concat(Whitelist).Any(x => x == null)
+                    || Rules.Any(r => r?.Target == null || (!r.Maximize && (r.Width <= 0 || r.Height <= 0))))
+                {
+                    throw new JsonException();
+                }
                 _document = data;
                 Bindings = keys;
                 Theme = theme;
@@ -55,6 +72,8 @@ internal sealed class Preferences
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
             {
                 _readOnly = true;
+                Centering.Enabled = false;
+                Rules = [];
                 Error = "无法读取配置或版本不兼容。当前更改仅在本次运行期间生效，原文件已保留。";
             }
         }
@@ -65,6 +84,12 @@ internal sealed class Preferences
         if (!_readOnly)
         {
             _document["general"]!["theme"] = Theme.ToString();
+            _document["centering"] = JsonSerializer.SerializeToNode(Centering, Json);
+            _document["blacklist"] = JsonSerializer.SerializeToNode(Blacklist, Json);
+            _document["whitelist"] = JsonSerializer.SerializeToNode(Whitelist, Json);
+            _document["rules"] = JsonSerializer.SerializeToNode(Rules, Json);
+            _document["machine"] ??= new JsonObject();
+            _document["machine"]!["display"] = Display;
             _document["hotkeys"] = JsonSerializer.SerializeToNode(Bindings, Json);
             _document["ui"] = JsonSerializer.SerializeToNode(new { Page, Bounds }, Json);
             try

@@ -9,7 +9,7 @@
                 <TextBlock Text="新窗口打开时在目标显示器的工作区居中" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" IsEnabled="False" IsOn="True" OnContent="开" />
+            <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" x:Name="EnabledSwitch" OnContent="开" OffContent="关" />
         </Grid>
         <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
             <StackPanel VerticalAlignment="Center" Spacing="3">
@@ -17,7 +17,7 @@
                 <TextBlock Text="决定自动居中时使用的工作区" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="原屏" />
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" x:Name="DisplayName" />
         </Grid>
         <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
             <StackPanel VerticalAlignment="Center" Spacing="3">
@@ -25,7 +25,7 @@
                 <TextBlock Text="按窗口面积占整屏的比例过滤" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="10%" />
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" x:Name="Threshold" />
         </Grid>
         <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
             <StackPanel VerticalAlignment="Center" Spacing="3">
