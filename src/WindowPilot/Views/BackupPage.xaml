@@ -1,0 +1,26 @@
+<Page
+    x:Class="WindowPilot.Views.BackupPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
+            <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="本地备份" TextWrapping="Wrap" />
+                <TextBlock Text="将设置导出为 JSON 文件，或从文件恢复" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                <Button Content="导入" IsEnabled="False" />
+                <Button Content="导出" IsEnabled="False" />
+            </StackPanel>
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
+            <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="WebDAV" TextWrapping="Wrap" />
+                <TextBlock Text="手动上传或下载设置备份" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Content="连接设置" IsEnabled="False" />
+        </Grid>
+    </StackPanel>
+</Page>

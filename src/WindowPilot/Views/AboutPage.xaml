@@ -1,0 +1,16 @@
+<Page
+    x:Class="WindowPilot.Views.AboutPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource SettingsCard}">
+            <FontIcon Glyph="&#xE946;" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="WindowPilot" TextWrapping="Wrap" />
+                <TextBlock Text="Windows 窗口管理工具" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+            <TextBlock Grid.Column="2" VerticalAlignment="Center" x:Name="VersionLabel" />
+        </Grid>
+    </StackPanel>
+</Page>

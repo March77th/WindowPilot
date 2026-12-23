@@ -1,0 +1,25 @@
+<Page
+    x:Class="WindowPilot.Views.HotkeysPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
+            <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="当前窗口居中" TextWrapping="Wrap" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Alt + `" />
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
+            <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="快捷尺寸面板" TextWrapping="Wrap" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Win + Enter" />
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
+            <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="暂停或恢复自动居中" TextWrapping="Wrap" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="未绑定" />
+        </Grid>
+    </StackPanel>
+</Page>
