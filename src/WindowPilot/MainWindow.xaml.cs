@@ -11,26 +11,55 @@ namespace WindowPilot;
 public sealed partial class MainWindow : Window
 {
     private readonly Preferences _preferences;
+    private readonly Hotkeys _hotkeys;
 
-    internal MainWindow(Preferences preferences)
+    internal MainWindow(Preferences preferences, Hotkeys hotkeys)
     {
         _preferences = preferences;
+        _hotkeys = hotkeys;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
-        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        var scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96d;
-        int width = Math.Min((int)(980 * scale), area.Width);
-        int height = Math.Min((int)(680 * scale), area.Height);
-        AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - width) / 2,
-            area.Y + (area.Height - height) / 2, width, height));
+        Closed += (_, _) => _preferences.Save();
+        Activated += (_, args) =>
+        {
+            if (args.WindowActivationState == WindowActivationState.Deactivated && PageHost.Content is HotkeysPage page)
+            {
+                page.EndRecording();
+            }
+        };
 
         Root.ActualThemeChanged += (_, _) => UpdateCaption();
         ApplyTheme();
         UpdateCaption();
         Navigation.SelectedItem = Navigation.MenuItems.Concat(Navigation.FooterMenuItems)
-            .OfType<NavigationViewItem>().First(item => (string)item.Tag == preferences.Page);
+            .OfType<NavigationViewItem>().FirstOrDefault(item => (string)item.Tag == preferences.Page)
+            ?? Navigation.MenuItems[0];
+    }
+
+    private void RestoreBounds()
+    {
+        var saved = _preferences.Bounds;
+        var screen = saved == null ? DisplayArea.Primary :
+            DisplayArea.GetFromRect(new RectInt32(saved.X, saved.Y, saved.Width, saved.Height), DisplayAreaFallback.Nearest);
+        var area = screen.WorkArea;
+        double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96d;
+        int width = Math.Min(saved?.Width ?? (int)(980 * scale), area.Width);
+        int height = Math.Min(saved?.Height ?? (int)(680 * scale), area.Height);
+        int x = saved?.X ?? area.X + (area.Width - width) / 2;
+        int y = saved?.Y ?? area.Y + (area.Height - height) / 2;
+        AppWindow.MoveAndResize(new RectInt32(Math.Clamp(x, area.X, area.X + area.Width - width),
+            Math.Clamp(y, area.Y, area.Y + area.Height - height), width, height));
+    }
+
+    private void TrackBounds(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if ((args.DidPositionChange || args.DidSizeChange) &&
+            sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
+        {
+            _preferences.Bounds = new(sender.Position.X, sender.Position.Y, sender.Size.Width, sender.Size.Height);
+        }
     }
 
     internal void BringToFront()
@@ -40,7 +69,14 @@ public sealed partial class MainWindow : Window
             presenter.Restore();
         }
 
+        bool firstShow = !AppWindow.IsVisible;
         Activate();
+        if (firstShow)
+        {
+            // 首次激活会应用系统初始位置，之后再恢复用户保存的坐标。
+            RestoreBounds();
+            AppWindow.Changed += TrackBounds;
+        }
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         if (!Shell.SetForegroundWindow(hwnd))
         {
@@ -58,27 +94,38 @@ public sealed partial class MainWindow : Window
     private void ApplyTheme()
     {
         Root.RequestedTheme = _preferences.Theme;
-        Warning.Message = _preferences.Error ?? "";
-        Warning.IsOpen = _preferences.Error != null;
+        UpdateWarning();
+    }
+
+    private void UpdateWarning()
+    {
+        Warning.Message = _preferences.Error ?? _hotkeys.Warning ?? "";
+        Warning.IsOpen = Warning.Message.Length > 0;
     }
 
     private void OnSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (args.SelectedItem is NavigationViewItem item)
         {
-            _preferences.Page = (string)item.Tag;
+            if (_preferences.Page != (string)item.Tag)
+            {
+                _preferences.Page = (string)item.Tag;
+                _preferences.Save();
+                UpdateWarning();
+            }
             sender.Header = item.Content;
             PageHost.Content = _preferences.Page switch
             {
                 "General" => new GeneralPage(_preferences.Theme, theme =>
                 {
-                    _preferences.Save(theme);
+                    _preferences.Theme = theme;
+                    _preferences.Save();
                     ApplyTheme();
                 }),
                 "Centering" => new CenteringPage(),
                 "Rules" => new RulesPage(),
                 "Panel" => new PanelPage(),
-                "Hotkeys" => new HotkeysPage(),
+                "Hotkeys" => new HotkeysPage(_hotkeys, UpdateWarning),
                 "Backup" => new BackupPage(),
                 "About" => new AboutPage(),
                 _ => throw new InvalidOperationException()

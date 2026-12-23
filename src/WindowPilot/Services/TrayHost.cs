@@ -14,16 +14,18 @@ internal sealed class TrayHost : IDisposable
     private readonly Action _show;
     private readonly Action _quit;
     private IconData _icon;
-    private bool _paused;
+    public bool Paused { get; private set; }
+    public Hotkeys Hotkeys { get; }
     private readonly DispatcherTimer _retry = new() { Interval = TimeSpan.FromSeconds(2) };
 
-    public TrayHost(string name, Action show, Action quit)
+    public TrayHost(string name, Action show, Action quit, Preferences preferences)
     {
         _show = show;
         _quit = quit;
         _host.AppWindow.IsShownInSwitchers = false;
         _callback = HandleMessage;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(_host);
+        Hotkeys = new Hotkeys(hwnd, preferences);
         SetWindowSubclass(hwnd, _callback, 1, 0);
         // 普通权限的副本只可请求显示设置，不传递参数。
         ChangeWindowMessageFilterEx(hwnd, ShowMessage, 1, 0);
@@ -65,7 +67,11 @@ internal sealed class TrayHost : IDisposable
 
     private nint HandleMessage(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data)
     {
-        if (message == _taskbarCreated)
+        if (message == 0x0312) // WM_HOTKEY
+        {
+            Hotkeys.Dispatch((int)wParam);
+        }
+        else if (message == _taskbarCreated)
         {
             RegisterIcon();
         }
@@ -94,11 +100,27 @@ internal sealed class TrayHost : IDisposable
         }
     }
 
+    public void TogglePause()
+    {
+        Paused = !Paused;
+        _icon.Tip = Paused ? "WindowPilot · 自动居中已暂停" : "WindowPilot · 运行中";
+        Shell_NotifyIcon(Modify, ref _icon);
+    }
+
+    public void Notify(string message)
+    {
+        _icon.Flags |= 16; // NIF_INFO
+        _icon.InfoTitle = "WindowPilot";
+        _icon.Info = message;
+        Shell_NotifyIcon(Modify, ref _icon);
+        _icon.Flags &= ~16u;
+    }
+
     private void OpenMenu()
     {
         var menu = CreatePopupMenu();
         AppendMenu(menu, 0, 1, "打开设置");
-        AppendMenu(menu, 0, 2, _paused ? "恢复自动居中" : "暂停自动居中");
+        AppendMenu(menu, 0, 2, Paused ? "恢复自动居中" : "暂停自动居中");
         AppendMenu(menu, 0, 3, "退出程序");
         GetCursorPos(out var point);
         SetForegroundWindow(_icon.Window);
@@ -113,9 +135,7 @@ internal sealed class TrayHost : IDisposable
                 _show();
                 break;
             case 2:
-                _paused = !_paused;
-                _icon.Tip = _paused ? "WindowPilot · 自动居中已暂停" : "WindowPilot · 运行中";
-                Shell_NotifyIcon(Modify, ref _icon);
+                TogglePause();
                 break;
             case 3:
                 _host.DispatcherQueue.TryEnqueue(() => _quit());
@@ -126,6 +146,7 @@ internal sealed class TrayHost : IDisposable
     public void Dispose()
     {
         _retry.Stop();
+        Hotkeys.Dispose();
         Shell_NotifyIcon(Delete, ref _icon);
         DestroyIcon(_icon.Icon);
         RemoveWindowSubclass(_icon.Window, _callback, 1);

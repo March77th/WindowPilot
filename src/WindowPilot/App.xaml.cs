@@ -33,11 +33,17 @@ public partial class App : Application
         }
         else if (error != 183) // ERROR_ALREADY_EXISTS
         {
-            _tray = new TrayHost(_instanceName, ShowSettings, Quit);
             _preferences.Load();
+            _tray = new TrayHost(_instanceName, ShowSettings, Quit, _preferences);
+            _tray.Hotkeys.Pressed += OnShortcut;
+            _tray.Hotkeys.Apply(_preferences.Bindings, startup: true);
             if (_preferences.FirstLaunch || _preferences.Error != null)
             {
                 ShowSettings();
+            }
+            else if (_tray.Hotkeys.Warning != null)
+            {
+                _tray.Notify(_tray.Hotkeys.Warning);
             }
         }
         else
@@ -52,11 +58,23 @@ public partial class App : Application
     {
         if (_settings == null)
         {
-            _settings = new MainWindow(_preferences);
+            _settings = new MainWindow(_preferences, _tray!.Hotkeys);
             _settings.Closed += (_, _) => _settings = null;
         }
 
         _settings.BringToFront();
+    }
+
+    private void OnShortcut(Shortcut action)
+    {
+        if (action == Shortcut.Pause)
+        {
+            _tray!.TogglePause();
+        }
+        else
+        {
+            _tray!.Notify(action == Shortcut.Center ? "窗口居中功能尚未启用。" : "快捷尺寸面板尚未启用。");
+        }
     }
 
     private void Quit()

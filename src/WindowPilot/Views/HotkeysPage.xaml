@@ -3,23 +3,25 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel Spacing="6">
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="当前窗口居中" TextWrapping="Wrap" />
-            </StackPanel>
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Alt + `" />
+        <TextBlock Text="单击快捷键后按下组合键，按 Esc 取消录制。" Margin="0,0,0,10" />
+        <Grid ColumnDefinitions="*,Auto,Auto" Style="{StaticResource SettingsCard}">
+            <TextBlock Text="当前窗口居中" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button x:Name="Key0" Grid.Column="1" Width="182" Click="Record"
+                    PreviewKeyDown="CaptureKey" LostFocus="CancelRecording" />
+            <Button Grid.Column="2" Content="清除" Tag="0" Click="Clear" />
         </Grid>
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="快捷尺寸面板" TextWrapping="Wrap" />
-            </StackPanel>
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Win + Enter" />
+        <Grid ColumnDefinitions="*,Auto,Auto" Style="{StaticResource SettingsCard}">
+            <TextBlock Text="快捷尺寸面板" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button x:Name="Key1" Grid.Column="1" Width="182" Click="Record"
+                    PreviewKeyDown="CaptureKey" LostFocus="CancelRecording" />
+            <Button Grid.Column="2" Content="清除" Tag="1" Click="Clear" />
         </Grid>
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="暂停或恢复自动居中" TextWrapping="Wrap" />
-            </StackPanel>
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="未绑定" />
+        <Grid ColumnDefinitions="*,Auto,Auto" Style="{StaticResource SettingsCard}">
+            <TextBlock Text="暂停或恢复自动居中" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button x:Name="Key2" Grid.Column="1" Width="182" Click="Record"
+                    PreviewKeyDown="CaptureKey" LostFocus="CancelRecording" />
+            <Button Grid.Column="2" Content="清除" Tag="2" Click="Clear" />
         </Grid>
+        <Button Content="恢复默认快捷键" Click="Reset" HorizontalAlignment="Right" Margin="0,10,0,0" />
     </StackPanel>
 </Page>
