@@ -56,21 +56,38 @@ internal sealed class WebDav
         return await response.Content.ReadAsStringAsync();
     }
 
-    private async Task ReplaceAsync(Uri temp, bool overwrite, string json)
+    private async Task<bool> ReplaceAsync(Uri temp, bool overwrite, string json)
     {
         try
         {
             using var move = await Send("MOVE", temp, overwrite: overwrite);
+            if (move.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
+            {
+                throw new IOException("服务器不支持或不允许 MOVE，无法安全替换云端备份。");
+            }
             move.EnsureSuccessStatusCode();
             if (move.StatusCode is not (HttpStatusCode.Created or HttpStatusCode.NoContent))
             {
                 throw new IOException("服务器未确认文件替换。");
             }
+            return true;
         }
         catch (Exception ex) when (ex is TaskCanceledException or HttpRequestException { StatusCode: null })
         {
-            // MOVE 可能已执行但响应丢失，重新读取正式文件确认。
-            if (await DownloadAsync() != json) throw new IOException("未能确认云端替换结果，请检查远程文件。", ex);
+            // 回读一致也可能是旧备份与本次相同，仍需清理临时文件。
+            try
+            {
+                if (await DownloadAsync() != json) throw new IOException("传输中断，云端备份与本次上传不一致。", ex);
+            }
+            catch (HttpRequestException read) when (read.StatusCode == HttpStatusCode.NotFound)
+            {
+                throw new IOException("传输中断，未在云端找到正式备份，请重新上传。", read);
+            }
+            catch (Exception read) when (read is HttpRequestException or TaskCanceledException)
+            {
+                throw new IOException("传输中断，无法确认上传结果，请检查云端备份。", read);
+            }
+            return false;
         }
     }
 
@@ -81,13 +98,19 @@ internal sealed class WebDav
         await TransferAsync($"{{\"probe\":\"{Guid.NewGuid():N}\"}}", null);
     }
 
+    private async Task DeleteTempAsync(Uri temp)
+    {
+        using var delete = await Send("DELETE", temp);
+        if (delete.StatusCode != HttpStatusCode.NotFound) delete.EnsureSuccessStatusCode();
+    }
+
     // 写入临时文件并回读校验。只有正式上传才执行同目录 MOVE。
     public async Task TransferAsync(string json, bool? overwrite)
     {
         var temp = new Uri(_directory, $"{Guid.NewGuid():N}.tmp");
         using var put = await Send("PUT", temp, json);
         put.EnsureSuccessStatusCode();
-        bool moved = false;
+        bool moveConfirmed = false;
         try
         {
             using var check = await Send("GET", temp);
@@ -95,17 +118,21 @@ internal sealed class WebDav
             if (await check.Content.ReadAsStringAsync() != json) throw new IOException("远程文件校验失败。");
             if (overwrite != null)
             {
-                await ReplaceAsync(temp, overwrite.Value, json);
-                moved = true;
+                moveConfirmed = await ReplaceAsync(temp, overwrite.Value, json);
             }
         }
-        finally
+        catch (Exception failure) when (failure is IOException or HttpRequestException or TaskCanceledException)
         {
-            if (!moved)
+            try
             {
-                using var delete = await Send("DELETE", temp);
-                delete.EnsureSuccessStatusCode();
+                await DeleteTempAsync(temp);
             }
+            catch (Exception cleanup) when (cleanup is HttpRequestException or TaskCanceledException)
+            {
+                throw new IOException($"{failure.Message} 临时文件清理失败。", failure);
+            }
+            throw;
         }
+        if (!moveConfirmed) await DeleteTempAsync(temp);
     }
 }
