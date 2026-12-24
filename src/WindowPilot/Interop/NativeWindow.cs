@@ -7,7 +7,7 @@ namespace WindowPilot.Interop;
 
 internal static class NativeWindow
 {
-    public const uint Create = 0x8000, Destroy = 0x8001, Show = 0x8002;
+    public const uint Create = 0x8000, Destroy = 0x8001, Show = 0x8002, Hide = 0x8003;
     public const uint NoSize = 1, NoMove = 2, NoZOrder = 4, NoActivate = 16;
     internal delegate void WinEvent(nint hook, uint type, nint hwnd, int obj, int child, uint thread, uint time);
     internal delegate bool EnumWindow(nint hwnd, nint data);

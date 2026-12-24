@@ -21,7 +21,7 @@ internal sealed class WindowMonitor : IDisposable
         _controller = controller;
         _callback = OnEvent;
         // OUTOFCONTEXT | SKIPOWNPROCESS。只跟踪启动后新建的窗口。
-        _objects = SetWinEventHook(Create, Show, 0, _callback, 0, 0, 2);
+        _objects = SetWinEventHook(Create, Hide, 0, _callback, 0, 0, 2);
         if (_objects == 0)
         {
             throw new Win32Exception(Marshal.GetLastPInvokeError());
@@ -51,7 +51,7 @@ internal sealed class WindowMonitor : IDisposable
             }
             else
             {
-                // 销毁、句柄复用和用户开始拖动均使前一轮操作失效。
+                // 隐藏、销毁、句柄复用和用户开始拖动均使前一轮操作失效。
                 _created.Remove(hwnd);
                 if (_pending.Remove(hwnd, out var previous))
                 {
@@ -73,6 +73,11 @@ internal sealed class WindowMonitor : IDisposable
     {
         // 让初始布局完成，耗时的跨进程操作不阻塞托盘消息循环。
         await Task.Delay(180);
+        // 部分应用先显示空白窗口再设置标题。只等首次标题，不重试移动。
+        for (int i = 0; i < 10 && !lifetime.IsCancellationRequested && GetWindowTextLength(hwnd) == 0; i++)
+        {
+            await Task.Delay(200);
+        }
         if (!lifetime.IsCancellationRequested)
         {
             await _controller.ApplyAsync(hwnd, process, lifetime.Token);
