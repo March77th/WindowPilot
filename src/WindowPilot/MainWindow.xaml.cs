@@ -126,7 +126,7 @@ public sealed partial class MainWindow : Window
                 "Rules" => new CenteringPage(_preferences, UpdateWarning, rules: true),
                 "Panel" => new PanelPage(_preferences, UpdateWarning),
                 "Hotkeys" => new HotkeysPage(_hotkeys, UpdateWarning),
-                "Backup" => new BackupPage(),
+                "Backup" => new BackupPage(AppWindow.Id, _preferences, _hotkeys, ApplyTheme),
                 "About" => new AboutPage(),
                 _ => throw new InvalidOperationException()
             };

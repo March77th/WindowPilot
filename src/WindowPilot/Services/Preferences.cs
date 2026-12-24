@@ -12,7 +12,7 @@ internal sealed record Preset(int Width, int Height)
 
 internal record WindowBounds(int X, int Y, int Width, int Height);
 
-internal sealed class Preferences
+internal sealed partial class Preferences
 {
     private readonly string _path = Path.Combine(
         Environment.GetEnvironmentVariable("LOCALAPPDATA")!, "WindowPilot", "settings.json");
@@ -95,47 +95,8 @@ internal sealed class Preferences
             try
             {
                 var data = JsonNode.Parse(File.ReadAllText(_path)) as JsonObject;
-                if (data?["schemaVersion"]?.GetValue<int>() != 1 || data["general"] is not JsonObject general
-                    || !Enum.TryParse<ElementTheme>(general["theme"]?.GetValue<string>(), out var theme)
-                    || !Enum.IsDefined(theme))
-                {
-                    throw new JsonException();
-                }
-
-                var keys = data["hotkeys"]?.Deserialize<int[]>(Json) ?? Hotkeys.Defaults;
-                if (keys.Length != 3 || keys.Any(key => key != 0 && (key < 256 || key > 4095 || (key & 255) == 0)))
-                {
-                    throw new JsonException();
-                }
-
-                Bounds = data["ui"]?["bounds"]?.Deserialize<WindowBounds>(Json);
-                if (Bounds is { Width: <= 0 } or { Height: <= 0 })
-                {
-                    throw new JsonException();
-                }
-                Page = data["ui"]?["page"]?.GetValue<string>() ?? "General";
-                Centering = data["centering"]?.Deserialize<CenteringOptions>(Json) ?? Centering;
-                Blacklist = data["blacklist"]?.Deserialize<List<WindowMatch>>(Json) ?? Blacklist;
-                Whitelist = data["whitelist"]?.Deserialize<List<WindowMatch>>(Json) ?? Whitelist;
-                Rules = data["rules"]?.Deserialize<List<SizeRule>>(Json) ?? Rules;
-                Administrator = data["machine"]?["administrator"]?.GetValue<bool>() ?? false;
-                AutoStart = data["machine"]?["autoStart"]?.GetValue<bool>() ?? false;
-                Display = data["machine"]?["display"]?.GetValue<string>() ?? Display;
-                if (Centering.Threshold is < 0 or > 100 || Blacklist.Concat(Whitelist).Any(x => x == null)
-                    || Rules.Any(r => r?.Target == null || (!r.Maximize && (r.Width <= 0 || r.Height <= 0))))
-                {
-                    throw new JsonException();
-                }
-                var presets = data["presets"]?.Deserialize<List<Preset>>(Json) ?? Presets;
-                if (presets.Any(p => p == null || p.Width <= 0 || p.Height <= 0))
-                {
-                    throw new JsonException();
-                }
-                CenterAfterResize = data["panel"]?["centerAfterResize"]?.GetValue<bool>() ?? true;
-                Presets = presets;
-                _document = data;
-                Bindings = keys;
-                Theme = theme;
+                Parse(data);
+                Connection = data?["webDav"]?.Deserialize<DavConnection>(Json);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
             {
@@ -146,6 +107,53 @@ internal sealed class Preferences
             }
         }
     }
+
+    private void Parse(JsonObject? data)
+    {
+        if (data?["schemaVersion"]?.GetValue<int>() != 1 || data["general"] is not JsonObject general
+            || !Enum.TryParse<ElementTheme>(general["theme"]?.GetValue<string>(), out var theme)
+            || !Enum.IsDefined(theme))
+        {
+            throw new JsonException();
+        }
+
+        var keys = data["hotkeys"]?.Deserialize<int[]>(Json) ?? Hotkeys.Defaults;
+        if (keys.Length != 3 || keys.Any(key => key != 0 && (key < 256 || key > 4095 || (key & 255) == 0)))
+        {
+            throw new JsonException();
+        }
+
+        Bounds = data["ui"]?["bounds"]?.Deserialize<WindowBounds>(Json);
+        if (Bounds is { Width: <= 0 } or { Height: <= 0 })
+        {
+            throw new JsonException();
+        }
+        Page = data["ui"]?["page"]?.GetValue<string>() ?? "General";
+        Centering = data["centering"]?.Deserialize<CenteringOptions>(Json) ?? Centering;
+        Blacklist = data["blacklist"]?.Deserialize<List<WindowMatch>>(Json) ?? Blacklist;
+        Whitelist = data["whitelist"]?.Deserialize<List<WindowMatch>>(Json) ?? Whitelist;
+        Rules = data["rules"]?.Deserialize<List<SizeRule>>(Json) ?? Rules;
+        Administrator = data["machine"]?["administrator"]?.GetValue<bool>() ?? false;
+        AutoStart = data["machine"]?["autoStart"]?.GetValue<bool>() ?? false;
+        Display = data["machine"]?["display"]?.GetValue<string>() ?? Display;
+        if (Centering.Threshold is < 0 or > 100 || Blacklist.Concat(Whitelist).Any(x => x == null)
+            || Rules.Any(r => r?.Target == null || (!r.Maximize && (r.Width <= 0 || r.Height <= 0))))
+        {
+            throw new JsonException();
+        }
+        var presets = data["presets"]?.Deserialize<List<Preset>>(Json) ?? Presets;
+        if (presets.Any(p => p == null || p.Width <= 0 || p.Height <= 0))
+        {
+            throw new JsonException();
+        }
+        CenterAfterResize = data["panel"]?["centerAfterResize"]?.GetValue<bool>() ?? true;
+        Presets = presets;
+        _document = data;
+        Bindings = keys;
+        Theme = theme;
+    }
+
+    public DavConnection? Connection { get; set; }
 
     public bool Save()
     {
@@ -163,6 +171,7 @@ internal sealed class Preferences
             _document["hotkeys"] = JsonSerializer.SerializeToNode(Bindings, Json);
             _document["presets"] = JsonSerializer.SerializeToNode(Presets, Json);
             _document["panel"] = JsonSerializer.SerializeToNode(new { CenterAfterResize }, Json);
+            _document["webDav"] = JsonSerializer.SerializeToNode(Connection, Json);
             _document["ui"] = JsonSerializer.SerializeToNode(new { Page, Bounds }, Json);
             try
             {

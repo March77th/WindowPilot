@@ -32,7 +32,7 @@ internal sealed class Hotkeys(nint hwnd, Preferences settings) : IDisposable
         }
     }
 
-    public void Apply(int[] requested, bool startup = false)
+    public bool Apply(int[] requested, bool startup = false)
     {
         var next = (int[])requested.Clone();
         var conflicts = new List<string>();
@@ -68,7 +68,8 @@ internal sealed class Hotkeys(nint hwnd, Preferences settings) : IDisposable
 
         Warning = conflicts.Count == 0 ? null : $"快捷键已占用或不可用：{string.Join("、", conflicts)}。请重新录制。";
         settings.Bindings = next;
-        if (settings.Save() || startup)
+        bool saved = settings.Save();
+        if (saved || startup)
         {
             Current = next;
         }
@@ -82,6 +83,7 @@ internal sealed class Hotkeys(nint hwnd, Preferences settings) : IDisposable
             Keyboard.UnregisterHotKey(hwnd, key);
             _registered.Remove(key);
         }
+        return saved;
     }
 
     public static string Format(int chord)
