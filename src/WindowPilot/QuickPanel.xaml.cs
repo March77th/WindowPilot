@@ -12,21 +12,24 @@ using Windows.System;
 
 namespace WindowPilot;
 
-public sealed partial class QuickPanel : Window
+public sealed partial class QuickPanel : UserControl, IDisposable
 {
+    private readonly Window _host;
+    private readonly Action _close;
     private readonly Preferences _settings;
     private readonly WindowTarget _target;
     private readonly SizeFields _fields;
     private readonly CancellationTokenSource _lifetime = new();
     private bool _busy;
 
-    internal QuickPanel(Preferences settings, WindowTarget target)
+    internal QuickPanel(Window host, Preferences settings, WindowTarget target, Action close)
     {
+        _host = host;
+        _close = close;
         InitializeComponent();
         _settings = settings;
         _target = target;
         Root.RequestedTheme = settings.Theme;
-        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         var size = WindowController.VisibleSize(target.Handle);
         Identity.Content = WindowPicker.Identity(target.Match, $"当前尺寸　{size.Width} × {size.Height}");
         Process.Content = target.Match.Process;
@@ -38,37 +41,33 @@ public sealed partial class QuickPanel : Window
         RenderPresets();
         UpdateListLabel();
         settings.PresetsChanged += RenderPresets;
-        Activated += OnActivated;
-        Closed += OnClosed;
+        _host.Activated += OnActivated;
     }
 
     private void OnActivated(object sender, WindowActivatedEventArgs args) => UpdateListLabel();
 
-    private void OnClosed(object sender, WindowEventArgs args)
+    public void Dispose()
     {
         _settings.PresetsChanged -= RenderPresets;
-        Activated -= OnActivated;
-        Closed -= OnClosed;
+        _host.Activated -= OnActivated;
         _lifetime.Cancel();
         Presets.Children.Clear();
-        SystemBackdrop = null;
-        Content = null;
     }
 
     internal void ShowAtTarget()
     {
-        var presenter = (OverlappedPresenter)AppWindow.Presenter;
+        var presenter = (OverlappedPresenter)_host.AppWindow.Presenter;
         presenter.IsAlwaysOnTop = true;
         presenter.IsMinimizable = presenter.IsMaximizable = presenter.IsResizable = false;
-        AppWindow.IsShownInSwitchers = false;
+        _host.AppWindow.IsShownInSwitchers = false;
         var work = WindowController.WorkArea(_target.Handle);
-        AppWindow.Move(new PointInt32(work.X, work.Y));
-        double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96d;
+        _host.AppWindow.Move(new PointInt32(work.X, work.Y));
+        double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
         int width = Math.Min(work.Width, (int)(430 * scale));
         int height = Math.Min(work.Height, (int)((322 + 40 * Math.Min(_settings.Presets.Count, 6)) * scale));
-        AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2,
+        _host.AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2,
             work.Y + (work.Height - height) / 2, width, height));
-        Activate();
+        _host.Activate();
         _fields.WidthBox.Focus(FocusState.Programmatic);
         _fields.WidthBox.SelectAll();
     }
@@ -138,7 +137,7 @@ public sealed partial class QuickPanel : Window
         if (args.Key == VirtualKey.Escape)
         {
             args.Handled = true;
-            Close();
+            _close();
         }
         else if (args.Key == VirtualKey.Enter)
         {
@@ -169,7 +168,7 @@ public sealed partial class QuickPanel : Window
             {
                 if (success || !_target.Exists)
                 {
-                    Close();
+                    _close();
                 }
                 else
                 {
@@ -217,7 +216,7 @@ public sealed partial class QuickPanel : Window
                 };
                 save = await dialog.ShowAsync() == ContentDialogResult.Primary;
             }
-            if (save && _target.Exists)
+            if (save && !_lifetime.IsCancellationRequested && _target.Exists)
             {
                 if (existing != null && !rules.Contains(existing))
                 {

@@ -8,20 +8,20 @@ using Windows.Graphics;
 
 namespace WindowPilot;
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : UserControl, IDisposable
 {
+    private readonly Window _host;
     private readonly Preferences _preferences;
     private readonly Hotkeys _hotkeys;
 
-    internal MainWindow(Preferences preferences, Hotkeys hotkeys)
+    internal MainWindow(Window host, Preferences preferences, Hotkeys hotkeys)
     {
         _preferences = preferences;
         _hotkeys = hotkeys;
+        _host = host;
         InitializeComponent();
 
-        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
-        Closed += OnClosed;
-        Activated += OnActivated;
+        _host.Activated += OnActivated;
 
         ApplyTheme();
 
@@ -38,19 +38,15 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OnClosed(object sender, WindowEventArgs args)
+    public void Dispose()
     {
         _preferences.Save();
-        AppWindow.Changed -= TrackBounds;
-        Activated -= OnActivated;
-        Closed -= OnClosed;
+        _host.AppWindow.Changed -= TrackBounds;
+        _host.Activated -= OnActivated;
 
         Navigation.SelectionChanged -= OnSelectionChanged;
         PageHost.Content = null;
         Root.Children.Clear();
-
-        SystemBackdrop = null;
-        Content = null;
     }
 
     private void RestoreBounds()
@@ -59,12 +55,12 @@ public sealed partial class MainWindow : Window
         var screen = saved == null ? DisplayArea.Primary :
             DisplayArea.GetFromRect(new RectInt32(saved.X, saved.Y, saved.Width, saved.Height), DisplayAreaFallback.Nearest);
         var area = screen.WorkArea;
-        double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96d;
+        double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
         int width = Math.Min(saved?.Width ?? (int)(980 * scale), area.Width);
         int height = Math.Min(saved?.Height ?? (int)(680 * scale), area.Height);
         int x = saved?.X ?? area.X + (area.Width - width) / 2;
         int y = saved?.Y ?? area.Y + (area.Height - height) / 2;
-        AppWindow.MoveAndResize(new RectInt32(Math.Clamp(x, area.X, area.X + area.Width - width),
+        _host.AppWindow.MoveAndResize(new RectInt32(Math.Clamp(x, area.X, area.X + area.Width - width),
             Math.Clamp(y, area.Y, area.Y + area.Height - height), width, height));
     }
 
@@ -79,20 +75,22 @@ public sealed partial class MainWindow : Window
 
     internal void BringToFront()
     {
-        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+        bool firstShow = !_host.AppWindow.IsVisible;
+        if (_host.AppWindow.Presenter is OverlappedPresenter presenter &&
+            (presenter.State == OverlappedPresenterState.Minimized ||
+             firstShow && presenter.State == OverlappedPresenterState.Maximized))
         {
             presenter.Restore();
         }
 
-        bool firstShow = !AppWindow.IsVisible;
-        Activate();
+        _host.Activate();
         if (firstShow)
         {
             // 首次激活会应用系统初始位置，之后再恢复用户保存的坐标。
             RestoreBounds();
-            AppWindow.Changed += TrackBounds;
+            _host.AppWindow.Changed += TrackBounds;
         }
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(_host);
         if (!Shell.SetForegroundWindow(hwnd))
         {
             // 后台启动没有前台权限时，通过任务栏提醒用户。
@@ -135,7 +133,7 @@ public sealed partial class MainWindow : Window
                 "Rules" => new CenteringPage(_preferences, UpdateWarning, rules: true),
                 "Panel" => new PanelPage(_preferences, UpdateWarning),
                 "Hotkeys" => new HotkeysPage(_hotkeys, UpdateWarning),
-                "Backup" => new BackupPage(AppWindow.Id, _preferences, _hotkeys, ApplyTheme),
+                "Backup" => new BackupPage(_host.AppWindow.Id, _preferences, _hotkeys, ApplyTheme),
                 "About" => new AboutPage(),
                 _ => throw new InvalidOperationException()
             };

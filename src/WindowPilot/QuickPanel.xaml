@@ -1,11 +1,7 @@
-<Window
+<UserControl
     x:Class="WindowPilot.QuickPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="快捷尺寸面板">
-    <Window.SystemBackdrop>
-        <MicaBackdrop />
-    </Window.SystemBackdrop>
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer x:Name="Root" Language="zh-CN" PreviewKeyDown="OnKey">
         <StackPanel Padding="20,16" Spacing="12">
             <Grid ColumnDefinitions="*,Auto">
@@ -35,4 +31,4 @@
             <Button Content="应用" Click="Apply" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
         </StackPanel>
     </ScrollViewer>
-</Window>
+</UserControl>

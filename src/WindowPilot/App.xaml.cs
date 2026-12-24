@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.Win32.SafeHandles;
 using WindowPilot.Interop;
 using WindowPilot.Services;
@@ -13,9 +15,10 @@ public partial class App : Application
     private readonly string _instanceName = $"WindowPilot.{WindowsIdentity.GetCurrent().User}";
     private SafeWaitHandle? _instance;
     private TrayHost? _tray;
-    private MainWindow? _settings;
+    private Window? _settings;
     private WindowController? _windows;
-    private QuickPanel? _panel;
+    private Window? _panel;
+    private bool _quitting;
     private nint _panelTarget;
     private WindowMonitor? _monitor;
     private readonly Preferences _preferences = new();
@@ -100,7 +103,7 @@ public partial class App : Application
             if (_panelTarget == hwnd)
             {
                 _panelTarget = 0;
-                _panel?.Close();
+                if (_panel?.Content != null) ReleaseView(_panel);
             }
         };
         _tray.Hotkeys.Pressed += OnShortcut;
@@ -115,9 +118,34 @@ public partial class App : Application
         }
     }
 
-    // XAML 视图占用的原生内存不计入托管堆，窗口销毁后再释放包装对象。
-    private static void ReleaseView()
+    // 复用合成宿主，避免每次创建 WinUI 窗口都留下新的 Composition 句柄。
+    private Window CreateHost(string title)
     {
+        var host = new Window { Title = title, SystemBackdrop = new MicaBackdrop() };
+        host.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
+        host.AppWindow.Closing += (_, args) =>
+        {
+            if (!_quitting)
+            {
+                args.Cancel = true;
+                if (host.Content != null) ReleaseView(host);
+            }
+        };
+        return host;
+    }
+
+    private void ReleaseView(Window host)
+    {
+        if (host == _panel) _panelTarget = 0;
+        // 弹出层属于宿主的 XamlRoot，单独卸载页面不会关闭它们。
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(host.Content.XamlRoot))
+        {
+            if (popup.Child is ContentDialog dialog) dialog.Hide();
+            else popup.IsOpen = false;
+        }
+        host.AppWindow.Hide();
+        ((IDisposable)host.Content).Dispose();
+        host.Content = null;
         Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(
             Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
             () => GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false));
@@ -125,17 +153,14 @@ public partial class App : Application
 
     private void ShowSettings()
     {
-        if (_settings == null)
+        _settings ??= CreateHost("WindowPilot");
+        if (_settings.Content is not MainWindow view)
         {
-            _settings = new MainWindow(_preferences, _tray!.Hotkeys);
-            _settings.Closed += (_, _) =>
-            {
-                _settings = null;
-                ReleaseView();
-            };
+            view = new MainWindow(_settings, _preferences, _tray!.Hotkeys);
+            _settings.Content = view;
         }
 
-        _settings.BringToFront();
+        view.BringToFront();
     }
 
     private async void OnShortcut(Shortcut action)
@@ -159,7 +184,7 @@ public partial class App : Application
 
     private async Task OpenPanelAsync()
     {
-        if (_panel != null)
+        if (_panel?.Content != null)
         {
             _panel.Activate();
         }
@@ -171,14 +196,10 @@ public partial class App : Application
             var target = await Task.Run(() => WindowCatalog.ReadAsync(hwnd));
             if (_panelTarget == hwnd && target is { Exists: true } && WindowController.IsApplication(hwnd))
             {
-                _panel = new QuickPanel(_preferences, target);
-                _panel.Closed += (_, _) =>
-                {
-                    _panel = null;
-                    ReleaseView();
-                    _panelTarget = 0;
-                };
-                _panel.ShowAtTarget();
+                _panel ??= CreateHost("快捷尺寸面板");
+                var view = new QuickPanel(_panel, _preferences, target, () => ReleaseView(_panel));
+                _panel.Content = view;
+                view.ShowAtTarget();
             }
             else if (_panelTarget == hwnd)
             {
@@ -190,9 +211,12 @@ public partial class App : Application
 
     private void Quit()
     {
+        _quitting = true;
         _panelTarget = 0;
-        _panel?.Close();
         _monitor!.Dispose();
+        if (_panel?.Content != null) ReleaseView(_panel);
+        _panel?.Close();
+        if (_settings?.Content != null) ReleaseView(_settings);
         _settings?.Close();
         _tray!.Dispose();
         _instance!.Dispose();
