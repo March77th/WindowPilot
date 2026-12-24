@@ -2,37 +2,42 @@
     x:Class="WindowPilot.Views.CenteringPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Spacing="6">
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="自动居中" TextWrapping="Wrap" />
-                <TextBlock Text="新窗口打开时在目标显示器的工作区居中" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
-            <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" x:Name="EnabledSwitch" OnContent="开" OffContent="关" />
+    <StackPanel Spacing="8">
+        <StackPanel x:Name="Options" Spacing="6">
+            <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
+                <StackPanel VerticalAlignment="Center" Spacing="3">
+                    <TextBlock Text="自动居中" />
+                    <TextBlock Text="新窗口打开时在目标显示器的工作区居中" TextWrapping="Wrap"
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" x:Name="EnabledSwitch" OnContent="开" OffContent="关" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
+                <TextBlock Text="目标显示器" VerticalAlignment="Center" />
+                <ComboBox x:Name="Displays" Grid.Column="1" MinWidth="172" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto,Auto" Style="{StaticResource SettingsCard}">
+                <StackPanel VerticalAlignment="Center" Spacing="3">
+                    <TextBlock Text="小窗口过滤" />
+                    <TextBlock Text="面积低于整屏指定百分比时跳过居中，仅黑名单模式生效。" TextWrapping="Wrap"
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Grid.Column="1" Spacing="6">
+                    <NumberBox x:Name="Threshold" Minimum="0" Maximum="100" Width="100" SpinButtonPlacementMode="Compact" />
+                    <TextBlock Text="%" VerticalAlignment="Center" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="2" x:Name="Filter" OnContent="开" OffContent="关" />
+            </Grid>
+        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto" Margin="0,12,0,4">
+            <ComboBox x:Name="Mode" MinWidth="130" VerticalAlignment="Center">
+                <ComboBoxItem Content="黑名单" />
+                <ComboBoxItem Content="白名单" />
+            </ComboBox>
+            <TextBlock x:Name="RuleLabel" Text="按应用设置窗口尺寸或最大化" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button Grid.Column="1" x:Name="AddButton" Click="Add" Content="添加窗口" Style="{StaticResource AccentButtonStyle}" />
         </Grid>
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="目标显示器" TextWrapping="Wrap" />
-                <TextBlock Text="决定自动居中时使用的工作区" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" x:Name="DisplayName" />
-        </Grid>
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="小窗口过滤" TextWrapping="Wrap" />
-                <TextBlock Text="按窗口面积占整屏的比例过滤" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" x:Name="Threshold" />
-        </Grid>
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="黑名单与白名单" TextWrapping="Wrap" />
-                <TextBlock Text="按进程名和窗口类名匹配应用" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
-        </Grid>
+        <TextBlock x:Name="Message" TextWrapping="Wrap" Visibility="Collapsed" />
+        <StackPanel x:Name="Entries" Spacing="6" />
     </StackPanel>
 </Page>

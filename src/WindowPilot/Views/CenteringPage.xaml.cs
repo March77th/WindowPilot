@@ -1,28 +1,242 @@
+using System.Globalization;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WindowPilot.Core;
 using WindowPilot.Services;
 
 namespace WindowPilot.Views;
 
 public sealed partial class CenteringPage : Page
 {
-    internal CenteringPage(Preferences preferences, Action updateWarning)
+    private readonly Preferences _settings;
+    private readonly Action _updateWarning;
+    private readonly bool _rules;
+
+    internal CenteringPage(Preferences settings, Action updateWarning, bool rules = false)
     {
         InitializeComponent();
-        var options = preferences.Centering;
-        EnabledSwitch.IsOn = options.Enabled;
-        Threshold.Text = options.FilterSmall ? $"{options.Threshold}%" : "关";
-        DisplayName.Text = preferences.Display switch
+        _settings = settings;
+        _rules = rules;
+        _updateWarning = updateWarning;
+        if (rules)
         {
-            "original" => "原屏",
-            "primary" => "主屏",
-            "cursor" => "鼠标所在屏",
-            _ => preferences.Display
+            Options.Visibility = Mode.Visibility = Visibility.Collapsed;
+            AddButton.Content = "添加规则";
+        }
+        else
+        {
+            RuleLabel.Visibility = Visibility.Collapsed;
+            ConfigureCentering();
+        }
+        Loaded += (_, _) =>
+        {
+            settings.EntriesChanged += RenderEntries;
+            RenderEntries();
+        };
+        Unloaded += (_, _) => settings.EntriesChanged -= RenderEntries;
+    }
+
+    private void ConfigureCentering()
+    {
+        var options = _settings.Centering;
+        EnabledSwitch.IsOn = options.Enabled;
+        Filter.IsOn = options.FilterSmall;
+        Threshold.Value = options.Threshold;
+        Threshold.IsEnabled = Filter.IsOn;
+        Mode.SelectedIndex = options.UseWhitelist ? 1 : 0;
+        var screens = WindowCatalog.Displays();
+        var ids = new List<string> { "original", "primary", "cursor" };
+        ids.AddRange(screens);
+        var names = new List<string> { "窗口所在显示器", "主显示器", "鼠标所在显示器" };
+        names.AddRange(screens.Select(id => id.Split('\\').Last()));
+        if (!ids.Contains(_settings.Display))
+        {
+            ids.Add(_settings.Display);
+            names.Add("指定显示器已断开（使用原屏）");
+        }
+        Displays.ItemsSource = names;
+        Displays.SelectedIndex = ids.IndexOf(_settings.Display);
+        Displays.SelectionChanged += (_, _) =>
+        {
+            _settings.Display = ids[Displays.SelectedIndex];
+            Save();
         };
         EnabledSwitch.Toggled += (_, _) =>
         {
             options.Enabled = EnabledSwitch.IsOn;
-            preferences.Save();
-            updateWarning();
+            Save();
         };
+        Filter.Toggled += (_, _) =>
+        {
+            Threshold.IsEnabled = options.FilterSmall = Filter.IsOn;
+            Save();
+        };
+        Threshold.ValueChanged += (_, e) =>
+        {
+            Threshold.Value = double.IsNaN(e.NewValue) ? options.Threshold : Math.Round(e.NewValue);
+            options.Threshold = (int)Threshold.Value;
+            Save();
+        };
+        Mode.SelectionChanged += (_, _) =>
+        {
+            options.UseWhitelist = Mode.SelectedIndex == 1;
+            Save();
+            RenderEntries();
+        };
+    }
+
+    private void Save()
+    {
+        _settings.Save();
+        _updateWarning();
+    }
+
+    private void Commit()
+    {
+        _settings.SaveEntries();
+        _updateWarning();
+    }
+
+    private void RenderEntries()
+    {
+        Entries.Children.Clear();
+        Message.Visibility = Visibility.Collapsed;
+        if (_rules)
+        {
+            foreach (var rule in _settings.Rules)
+            {
+                AddRow(rule.Target, rule);
+            }
+        }
+        else
+        {
+            foreach (var app in _settings.ActiveList)
+            {
+                AddRow(app, null);
+            }
+        }
+        if (Entries.Children.Count == 0)
+        {
+            Entries.Children.Add(new TextBlock { Text = _rules ? "暂无尺寸规则" : "名单为空", Opacity = 0.7 });
+        }
+    }
+
+    private void AddRow(WindowMatch app, SizeRule? rule)
+    {
+        var row = new Grid { Style = (Style)Application.Current.Resources["SettingsCard"] };
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var edit = new Button { Content = "编辑" };
+        var delete = new Button { Content = "删除" };
+        string details = app.Note;
+        if (rule != null)
+        {
+            string size = rule.Maximize ? "最大化" : $"{rule.Width} × {rule.Height}";
+            details = string.IsNullOrEmpty(app.Note) ? size : $"{size} · {app.Note}";
+            var toggle = new ToggleSwitch { IsOn = rule.Enabled, OnContent = "开", OffContent = "关" };
+            toggle.Toggled += (_, _) =>
+            {
+                _settings.Rules[_settings.Rules.IndexOf(rule)] = rule with { Enabled = toggle.IsOn };
+                Commit();
+            };
+            actions.Children.Add(toggle);
+        }
+        edit.Click += async (_, _) => await EditAsync(app, rule, null);
+        delete.Click += (_, _) =>
+        {
+            if (rule != null) _settings.Rules.Remove(rule);
+            else _settings.ActiveList.Remove(app);
+            Commit();
+        };
+        actions.Children.Add(edit);
+        actions.Children.Add(delete);
+        Grid.SetColumn(actions, 1);
+        row.Children.Add(WindowPicker.Identity(app, details));
+        row.Children.Add(actions);
+        Entries.Children.Add(row);
+    }
+
+    private async void Add(object sender, RoutedEventArgs args)
+    {
+        var target = await WindowPicker.PickAsync(this);
+        if (target != null)
+        {
+            var app = target.Match;
+            bool duplicate = _rules
+                ? _settings.Rules.Any(r => r.Target.Matches(app.Process, app.ClassName))
+                : _settings.ActiveList.Any(m => m.Matches(app.Process, app.ClassName));
+            if (!target.Exists || duplicate)
+            {
+                Message.Text = duplicate ? "此类窗口已存在，请编辑原条目。" : "窗口已关闭，请重新选择。";
+                Message.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                await EditAsync(app, null, target);
+            }
+        }
+    }
+
+    private async Task EditAsync(WindowMatch app, SizeRule? rule, WindowTarget? target)
+    {
+        var note = new TextBox { Header = "备注（选填，最多 20 个字）", Text = app.Note };
+        var content = new StackPanel { Spacing = 12 };
+        content.Children.Add(WindowPicker.Identity(app, $"进程名　{app.Process}\n窗口类名　{app.ClassName}"));
+        content.Children.Add(note);
+        var size = target == null ? default : WindowController.VisibleSize(target.Handle);
+        var fields = new SizeFields(rule?.Width ?? size.Width, rule?.Height ?? size.Height);
+        var maximize = new CheckBox { Content = "打开时最大化", IsChecked = rule?.Maximize == true };
+        if (_rules)
+        {
+            content.Children.Add(maximize);
+            content.Children.Add(fields);
+            fields.Visibility = maximize.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+            maximize.Click += (_, _) => fields.Visibility = maximize.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+        }
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        content.Children.Add(error);
+        var dialog = new ContentDialog
+        {
+            Title = _rules ? "窗口尺寸规则" : "名单备注", Content = content,
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, PrimaryButtonText = "保存", CloseButtonText = "取消"
+        };
+        dialog.PrimaryButtonClick += (_, args) =>
+        {
+            bool stale = _rules
+                ? _settings.Rules.FirstOrDefault(r => r.Target.Matches(app.Process, app.ClassName)) != rule
+                : target != null && _settings.ActiveList.Any(m => m.Matches(app.Process, app.ClassName));
+            if (stale)
+            {
+                error.Text = "条目已更改，请取消后重新编辑。";
+                args.Cancel = true;
+            }
+            else if (new StringInfo(note.Text).LengthInTextElements > 20)
+            {
+                error.Text = "备注最多 20 个字。";
+                args.Cancel = true;
+            }
+            else if (_rules && maximize.IsChecked != true && !fields.Valid)
+            {
+                error.Text = "请输入正整数宽度和高度。";
+                args.Cancel = true;
+            }
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        {
+            var updated = app with { Note = note.Text };
+            if (_rules)
+            {
+                var value = new SizeRule(updated, fields.PixelWidth, fields.PixelHeight, maximize.IsChecked == true, rule?.Enabled ?? true);
+                if (rule == null) _settings.Rules.Add(value);
+                else _settings.Rules[_settings.Rules.IndexOf(rule)] = value;
+            }
+            else
+            {
+                if (target != null) _settings.ActiveList.Add(updated);
+                else _settings.ActiveList[_settings.ActiveList.IndexOf(app)] = updated;
+            }
+            Commit();
+        }
     }
 }

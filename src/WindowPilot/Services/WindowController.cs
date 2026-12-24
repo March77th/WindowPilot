@@ -14,6 +14,8 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
         public Point Center => new(Visible.X + Visible.Width / 2, Visible.Y + Visible.Height / 2);
     }
 
+    internal static Size VisibleSize(nint hwnd) => Measure(hwnd).Visible.Size;
+
     private static Frame Measure(nint hwnd)
     {
         GetWindowRect(hwnd, out var outer);
@@ -63,7 +65,7 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
             && !IsIconic(hwnd) && !IsHungAppWindow(hwnd);
     }
 
-    private static bool IsApplication(nint hwnd)
+    internal static bool IsApplication(nint hwnd)
     {
         int style = GetWindowLongW(hwnd, -20);
         // 排除工具窗、无激活浮层、从属窗口和被系统隐藏的窗口。
@@ -75,23 +77,22 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
     private static bool FullScreen(Frame frame, MonitorInfo monitor) =>
         frame.Visible == monitor.Screen.Bounds;
 
-    private static string? ProcessName(uint process)
+    internal static string? ProcessPath(uint process)
     {
         using var handle = OpenProcess(0x1000, false, process);
         var path = new StringBuilder(1024);
         int length = path.Capacity;
         return !handle.IsInvalid && QueryFullProcessImageName(handle, 0, path, ref length)
-            ? Path.GetFileName(path.ToString()) : null;
+            ? path.ToString() : null;
     }
 
     public async Task ApplyAsync(nint hwnd, uint process, CancellationToken token)
     {
         if (process != Environment.ProcessId && Usable(hwnd, process, token) && IsApplication(hwnd)
-            && ProcessName(process) is string exe)
+            && ProcessPath(process) is string path)
         {
-            var name = new StringBuilder(256);
-            GetClassName(hwnd, name, name.Capacity);
-            string className = name.ToString();
+            string exe = Path.GetFileName(path);
+            string className = WindowCatalog.ClassName(hwnd);
             var rule = settings.Rules.FirstOrDefault(r => r.Enabled && r.Target.Matches(exe, className));
             var frame = Measure(hwnd);
             var original = MonitorAt(frame.Center);
@@ -103,7 +104,7 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
             else if (rule?.Maximize != true && (maximized ? rule != null : !FullScreen(frame, original)))
             {
                 var options = settings.Centering;
-                var list = options.UseWhitelist ? settings.Whitelist : settings.Blacklist;
+                var list = settings.ActiveList;
                 bool listed = list.Any(entry => entry.Matches(exe, className));
                 Size expected = rule == null ? frame.Visible.Size : new(rule.Width, rule.Height);
                 bool center = !tray.Paused && WindowLayout.ShouldCenter(options, listed, expected, original.Screen.Bounds.Size);

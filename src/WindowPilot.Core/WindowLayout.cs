@@ -2,7 +2,7 @@ using System.Drawing;
 
 namespace WindowPilot.Core;
 
-public sealed record WindowMatch(string Process, string ClassName, string Note = "")
+public sealed record WindowMatch(string Process, string ClassName, string Note = "", string Name = "", byte[]? Icon = null)
 {
     public bool Matches(string process, string className) =>
         string.Equals(Process, process, StringComparison.OrdinalIgnoreCase) && ClassName == className;

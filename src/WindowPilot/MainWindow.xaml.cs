@@ -123,7 +123,7 @@ public sealed partial class MainWindow : Window
                     ApplyTheme();
                 }),
                 "Centering" => new CenteringPage(_preferences, UpdateWarning),
-                "Rules" => new RulesPage(),
+                "Rules" => new CenteringPage(_preferences, UpdateWarning, rules: true),
                 "Panel" => new PanelPage(),
                 "Hotkeys" => new HotkeysPage(_hotkeys, UpdateWarning),
                 "Backup" => new BackupPage(),

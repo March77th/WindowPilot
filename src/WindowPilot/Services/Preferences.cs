@@ -23,10 +23,20 @@ internal sealed class Preferences
     public int[] Bindings { get; set; } = Hotkeys.Defaults;
 
     public CenteringOptions Centering { get; private set; } = new();
-    public WindowMatch[] Blacklist { get; private set; } = [new("ShellExperienceHost.exe", "Windows.UI.Core.CoreWindow", "Windows 通知中心")];
-    public WindowMatch[] Whitelist { get; private set; } = [];
-    public SizeRule[] Rules { get; private set; } = [];
-    public string Display { get; private set; } = "original";
+    public List<WindowMatch> Blacklist { get; private set; } = [new("ShellExperienceHost.exe", "Windows.UI.Core.CoreWindow", "Windows 通知中心")];
+    public List<WindowMatch> Whitelist { get; private set; } = [];
+    public List<SizeRule> Rules { get; private set; } = [];
+    public List<WindowMatch> ActiveList => Centering.UseWhitelist ? Whitelist : Blacklist;
+    public string Display { get; set; } = "original";
+
+    public event Action? EntriesChanged;
+
+    public bool SaveEntries()
+    {
+        bool saved = Save();
+        EntriesChanged?.Invoke();
+        return saved;
+    }
 
     public void Load()
     {
@@ -56,9 +66,9 @@ internal sealed class Preferences
                 }
                 Page = data["ui"]?["page"]?.GetValue<string>() ?? "General";
                 Centering = data["centering"]?.Deserialize<CenteringOptions>(Json) ?? Centering;
-                Blacklist = data["blacklist"]?.Deserialize<WindowMatch[]>(Json) ?? Blacklist;
-                Whitelist = data["whitelist"]?.Deserialize<WindowMatch[]>(Json) ?? Whitelist;
-                Rules = data["rules"]?.Deserialize<SizeRule[]>(Json) ?? Rules;
+                Blacklist = data["blacklist"]?.Deserialize<List<WindowMatch>>(Json) ?? Blacklist;
+                Whitelist = data["whitelist"]?.Deserialize<List<WindowMatch>>(Json) ?? Whitelist;
+                Rules = data["rules"]?.Deserialize<List<SizeRule>>(Json) ?? Rules;
                 Display = data["machine"]?["display"]?.GetValue<string>() ?? Display;
                 if (Centering.Threshold is < 0 or > 100 || Blacklist.Concat(Whitelist).Any(x => x == null)
                     || Rules.Any(r => r?.Target == null || (!r.Maximize && (r.Width <= 0 || r.Height <= 0))))
