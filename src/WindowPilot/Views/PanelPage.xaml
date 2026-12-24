@@ -2,37 +2,23 @@
     x:Class="WindowPilot.Views.PanelPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Spacing="6">
+    <StackPanel Spacing="8">
         <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
             <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="调整后居中" TextWrapping="Wrap" />
+                <TextBlock Text="调整后居中" />
                 <TextBlock Text="仅用于快捷尺寸面板的手动调整" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" IsEnabled="False" IsOn="True" OnContent="开" />
+            <ToggleSwitch Grid.Column="1" x:Name="Center" OnContent="开" OffContent="关" />
         </Grid>
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="常用尺寸" TextWrapping="Wrap" />
-                <TextBlock Text="按面板显示顺序排列" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Grid ColumnDefinitions="*,Auto" Margin="0,12,0,4">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="常用尺寸" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock Text="拖动列表项可调整面板中的显示顺序" Style="{StaticResource CaptionTextBlockStyle}" />
             </StackPanel>
-            <Button Grid.Column="1" VerticalAlignment="Center" Content="添加尺寸" IsEnabled="False" />
+            <Button Grid.Column="1" Content="添加尺寸" Click="Add" Style="{StaticResource AccentButtonStyle}" />
         </Grid>
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="1800 × 1200" TextWrapping="Wrap" />
-            </StackPanel>
-        </Grid>
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="2100 × 1400" TextWrapping="Wrap" />
-            </StackPanel>
-        </Grid>
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="2400 × 1600" TextWrapping="Wrap" />
-            </StackPanel>
-        </Grid>
+        <ListView x:Name="Sizes" SelectionMode="None" CanReorderItems="True" CanDragItems="True"
+                  AllowDrop="True" DragItemsCompleted="Reordered" />
     </StackPanel>
 </Page>

@@ -5,6 +5,11 @@ using WindowPilot.Core;
 
 namespace WindowPilot.Services;
 
+internal sealed record Preset(int Width, int Height)
+{
+    public override string ToString() => $"{Width} × {Height}";
+}
+
 internal record WindowBounds(int X, int Y, int Width, int Height);
 
 internal sealed class Preferences
@@ -29,7 +34,16 @@ internal sealed class Preferences
     public List<WindowMatch> ActiveList => Centering.UseWhitelist ? Whitelist : Blacklist;
     public string Display { get; set; } = "original";
 
+    public bool CenterAfterResize { get; set; } = true;
+    public List<Preset> Presets { get; set; } = [new(1800, 1200), new(2100, 1400), new(2400, 1600)];
     public event Action? EntriesChanged;
+    public event Action? PresetsChanged;
+
+    public void SavePresets()
+    {
+        Save();
+        PresetsChanged?.Invoke();
+    }
 
     public bool SaveEntries()
     {
@@ -75,6 +89,13 @@ internal sealed class Preferences
                 {
                     throw new JsonException();
                 }
+                var presets = data["presets"]?.Deserialize<List<Preset>>(Json) ?? Presets;
+                if (presets.Any(p => p == null || p.Width <= 0 || p.Height <= 0))
+                {
+                    throw new JsonException();
+                }
+                CenterAfterResize = data["panel"]?["centerAfterResize"]?.GetValue<bool>() ?? true;
+                Presets = presets;
                 _document = data;
                 Bindings = keys;
                 Theme = theme;
@@ -101,6 +122,8 @@ internal sealed class Preferences
             _document["machine"] ??= new JsonObject();
             _document["machine"]!["display"] = Display;
             _document["hotkeys"] = JsonSerializer.SerializeToNode(Bindings, Json);
+            _document["presets"] = JsonSerializer.SerializeToNode(Presets, Json);
+            _document["panel"] = JsonSerializer.SerializeToNode(new { CenterAfterResize }, Json);
             _document["ui"] = JsonSerializer.SerializeToNode(new { Page, Bounds }, Json);
             try
             {

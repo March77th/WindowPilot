@@ -124,7 +124,7 @@ public sealed partial class MainWindow : Window
                 }),
                 "Centering" => new CenteringPage(_preferences, UpdateWarning),
                 "Rules" => new CenteringPage(_preferences, UpdateWarning, rules: true),
-                "Panel" => new PanelPage(),
+                "Panel" => new PanelPage(_preferences, UpdateWarning),
                 "Hotkeys" => new HotkeysPage(_hotkeys, UpdateWarning),
                 "Backup" => new BackupPage(),
                 "About" => new AboutPage(),

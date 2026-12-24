@@ -14,6 +14,8 @@ internal sealed class WindowMonitor : IDisposable
     private readonly HashSet<nint> _created = [];
     private readonly Dictionary<nint, CancellationTokenSource> _pending = [];
 
+    public event Action<nint>? Destroyed;
+
     public WindowMonitor(WindowController controller)
     {
         _controller = controller;
@@ -55,7 +57,11 @@ internal sealed class WindowMonitor : IDisposable
                 {
                     previous.Cancel();
                 }
-                if (type == Create && GetAncestor(hwnd, 2) == hwnd)
+                if (type == Destroy)
+                {
+                    Destroyed?.Invoke(hwnd);
+                }
+                else if (type == Create && GetAncestor(hwnd, 2) == hwnd)
                 {
                     _created.Add(hwnd);
                 }

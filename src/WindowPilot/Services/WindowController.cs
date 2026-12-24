@@ -116,7 +116,8 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
                         ShowWindowAsync(hwnd, 4); // SW_SHOWNOACTIVATE
                         await Task.Delay(100);
                     }
-                    await Task.Run(() => Place(hwnd, process, target, center, rule, token));
+                    Size? size = rule == null ? null : WindowLayout.Limit(expected, target.Work.Bounds);
+                    await Task.Run(() => Place(hwnd, process, target, center, size, token));
                 }
             }
         }
@@ -132,7 +133,29 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
         return Task.Run(() => allowed && Place(hwnd, process, monitor, true, null, CancellationToken.None));
     }
 
-    private static bool Place(nint hwnd, uint process, MonitorInfo target, bool center, SizeRule? rule, CancellationToken token)
+    internal static Rectangle WorkArea(nint hwnd) => MonitorAt(Measure(hwnd).Center).Work.Bounds;
+
+    public static async Task<bool> ResizeAsync(WindowTarget window, Preset preset, bool center, CancellationToken token)
+    {
+        var hwnd = window.Handle;
+        var frame = Measure(hwnd);
+        var monitor = MonitorAt(frame.Center);
+        bool success = false;
+        if (window.Exists && (IsZoomed(hwnd) || !FullScreen(frame, monitor)))
+        {
+            if (IsZoomed(hwnd))
+            {
+                ShowWindowAsync(hwnd, 4);
+                await Task.Delay(100);
+            }
+            // 手动尺寸保留用户输入，允许右侧和下侧超出工作区。
+            var size = new Size(preset.Width, preset.Height);
+            success = await Task.Run(() => window.Exists && Place(hwnd, window.ProcessId, monitor, center, size, token));
+        }
+        return success;
+    }
+
+    private static bool Place(nint hwnd, uint process, MonitorInfo target, bool center, Size? requested, CancellationToken token)
     {
         bool success = false;
         var work = target.Work.Bounds;
@@ -148,12 +171,19 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
                 frame = Measure(hwnd);
             }
             bool reached = !crossed || MonitorAt(frame.Center).Device == target.Device;
-            if (reached && rule != null && Usable(hwnd, process, token))
+            if (reached && requested is Size size && Usable(hwnd, process, token))
             {
-                var size = WindowLayout.Limit(new(rule.Width, rule.Height), work);
-                SetWindowPos(hwnd, 0, 0, 0, size.Width + frame.Outer.Width - frame.Visible.Width,
-                    size.Height + frame.Outer.Height - frame.Visible.Height, flags | NoMove);
-                frame = Measure(hwnd);
+                long width = (long)size.Width + frame.Outer.Width - frame.Visible.Width;
+                long height = (long)size.Height + frame.Outer.Height - frame.Visible.Height;
+                if (width <= int.MaxValue && height <= int.MaxValue)
+                {
+                    SetWindowPos(hwnd, 0, 0, 0, (int)width, (int)height, flags | NoMove);
+                    frame = Measure(hwnd);
+                }
+                else
+                {
+                    reached = false;
+                }
             }
             if (reached && Usable(hwnd, process, token))
             {
@@ -161,7 +191,7 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
                 int x = point.X + frame.Outer.X - frame.Visible.X;
                 int y = point.Y + frame.Outer.Y - frame.Visible.Y;
                 success = SetWindowPos(hwnd, 0, x, y, 0, 0, flags | NoSize)
-                    && Measure(hwnd).Visible.Location == point;
+                    && Measure(hwnd).Visible.Location == point && (requested == null || frame.Visible.Size == requested);
             }
         }
         return success;

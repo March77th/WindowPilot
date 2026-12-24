@@ -15,6 +15,8 @@ public partial class App : Application
     private TrayHost? _tray;
     private MainWindow? _settings;
     private WindowController? _windows;
+    private QuickPanel? _panel;
+    private nint _panelTarget;
     private WindowMonitor? _monitor;
     private readonly Preferences _preferences = new();
 
@@ -39,6 +41,14 @@ public partial class App : Application
             _tray = new TrayHost(_instanceName, ShowSettings, Quit, _preferences);
             _windows = new WindowController(_preferences, _tray);
             _monitor = new WindowMonitor(_windows);
+            _monitor.Destroyed += hwnd =>
+            {
+                if (_panelTarget == hwnd)
+                {
+                    _panelTarget = 0;
+                    _panel?.Close();
+                }
+            };
             _tray.Hotkeys.Pressed += OnShortcut;
             _tray.Hotkeys.Apply(_preferences.Bindings, startup: true);
             if (_preferences.FirstLaunch || _preferences.Error != null)
@@ -80,7 +90,7 @@ public partial class App : Application
                 }
                 break;
             case Shortcut.Panel:
-                _tray!.Notify("快捷尺寸面板尚未启用。");
+                await OpenPanelAsync();
                 break;
             case Shortcut.Pause:
                 _tray!.TogglePause();
@@ -88,8 +98,40 @@ public partial class App : Application
         }
     }
 
+    private async Task OpenPanelAsync()
+    {
+        if (_panel != null)
+        {
+            _panel.Activate();
+        }
+        else if (_panelTarget == 0)
+        {
+            // 在读取图标和创建面板之前固定目标，重复触发不会改为面板自身。
+            var hwnd = NativeWindow.GetForegroundWindow();
+            _panelTarget = hwnd;
+            var target = await Task.Run(() => WindowCatalog.ReadAsync(hwnd));
+            if (_panelTarget == hwnd && target is { Exists: true } && WindowController.IsApplication(hwnd))
+            {
+                _panel = new QuickPanel(_preferences, target);
+                _panel.Closed += (_, _) =>
+                {
+                    _panel = null;
+                    _panelTarget = 0;
+                };
+                _panel.ShowAtTarget();
+            }
+            else if (_panelTarget == hwnd)
+            {
+                _panelTarget = 0;
+                _tray!.Notify("当前窗口不可用，请选择其他应用窗口。");
+            }
+        }
+    }
+
     private void Quit()
     {
+        _panelTarget = 0;
+        _panel?.Close();
         _monitor!.Dispose();
         _settings?.Close();
         _tray!.Dispose();
