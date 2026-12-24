@@ -23,7 +23,7 @@
                 <TextBlock Text="当前用户登录 Windows 时启动 WindowPilot" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
-            <ToggleSwitch Grid.Column="2" VerticalAlignment="Center" IsEnabled="False" OffContent="关" />
+            <ToggleSwitch Grid.Column="2" VerticalAlignment="Center" x:Name="Startup" OffContent="关" OnContent="开" />
         </Grid>
         <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource SettingsCard}">
             <FontIcon Glyph="&#xEA18;" />
@@ -32,7 +32,8 @@
                 <TextBlock Text="更改后需要重新启动应用" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
-            <CheckBox Grid.Column="2" VerticalAlignment="Center" Content="以管理员身份运行" IsEnabled="False" />
+            <CheckBox Grid.Column="2" VerticalAlignment="Center" Content="以管理员身份运行" x:Name="Administrator" />
         </Grid>
+        <InfoBar x:Name="Status" IsOpen="False" />
     </StackPanel>
 </Page>

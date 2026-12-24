@@ -32,6 +32,9 @@ internal sealed class Preferences
     public List<WindowMatch> Whitelist { get; private set; } = [];
     public List<SizeRule> Rules { get; private set; } = [];
     public List<WindowMatch> ActiveList => Centering.UseWhitelist ? Whitelist : Blacklist;
+    public bool AutoStart { get; set; }
+    public bool Administrator { get; set; }
+    public string? LoginWarning { get; set; }
     public string Display { get; set; } = "original";
 
     public bool CenterAfterResize { get; set; } = true;
@@ -50,6 +53,38 @@ internal sealed class Preferences
         bool saved = Save();
         EntriesChanged?.Invoke();
         return saved;
+    }
+
+    public async Task<string?> ChangeLoginAsync(bool startup, bool admin)
+    {
+        bool oldStartup = AutoStart, oldAdmin = Administrator;
+        AutoStart = startup;
+        Administrator = admin;
+        string? error = null;
+        // 先验证配置可提交，避免在磁盘写入失败后再次请求提升来回滚任务。
+        if (Save())
+        {
+            try
+            {
+                await LoginTask.ChangeAsync(startup, admin);
+                LoginWarning = null;
+            }
+            catch (Exception ex) when (LoginTask.IsTaskError(ex))
+            {
+                AutoStart = oldStartup;
+                Administrator = oldAdmin;
+                Save();
+                error = ex is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 }
+                    ? "已取消授权，保留原设置。" : ex.Message;
+            }
+        }
+        else
+        {
+            AutoStart = oldStartup;
+            Administrator = oldAdmin;
+            error = Error;
+        }
+        return error;
     }
 
     public void Load()
@@ -83,6 +118,8 @@ internal sealed class Preferences
                 Blacklist = data["blacklist"]?.Deserialize<List<WindowMatch>>(Json) ?? Blacklist;
                 Whitelist = data["whitelist"]?.Deserialize<List<WindowMatch>>(Json) ?? Whitelist;
                 Rules = data["rules"]?.Deserialize<List<SizeRule>>(Json) ?? Rules;
+                Administrator = data["machine"]?["administrator"]?.GetValue<bool>() ?? false;
+                AutoStart = data["machine"]?["autoStart"]?.GetValue<bool>() ?? false;
                 Display = data["machine"]?["display"]?.GetValue<string>() ?? Display;
                 if (Centering.Threshold is < 0 or > 100 || Blacklist.Concat(Whitelist).Any(x => x == null)
                     || Rules.Any(r => r?.Target == null || (!r.Maximize && (r.Width <= 0 || r.Height <= 0))))
@@ -120,6 +157,8 @@ internal sealed class Preferences
             _document["whitelist"] = JsonSerializer.SerializeToNode(Whitelist, Json);
             _document["rules"] = JsonSerializer.SerializeToNode(Rules, Json);
             _document["machine"] ??= new JsonObject();
+            _document["machine"]!["autoStart"] = AutoStart;
+            _document["machine"]!["administrator"] = Administrator;
             _document["machine"]!["display"] = Display;
             _document["hotkeys"] = JsonSerializer.SerializeToNode(Bindings, Json);
             _document["presets"] = JsonSerializer.SerializeToNode(Presets, Json);

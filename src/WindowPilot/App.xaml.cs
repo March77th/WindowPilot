@@ -27,6 +27,12 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        if (LoginTask.HandleCommand(Environment.GetCommandLineArgs()))
+        {
+            Exit();
+            return;
+        }
+
         // Local 命名空间限定登录会话，SID 区分同一会话中的不同用户。
         // 仅请求 SYNCHRONIZE，避免普通实例申请修改提升实例的互斥体。
         _instance = Shell.CreateMutexEx(0, $@"Local\{_instanceName}", 0, 0x00100000);
@@ -38,26 +44,42 @@ public partial class App : Application
         else if (error != 183) // ERROR_ALREADY_EXISTS
         {
             _preferences.Load();
-            _tray = new TrayHost(_instanceName, ShowSettings, Quit, _preferences);
-            _windows = new WindowController(_preferences, _tray);
-            _monitor = new WindowMonitor(_windows);
-            _monitor.Destroyed += hwnd =>
+            try
             {
-                if (_panelTarget == hwnd)
-                {
-                    _panelTarget = 0;
-                    _panel?.Close();
-                }
-            };
-            _tray.Hotkeys.Pressed += OnShortcut;
-            _tray.Hotkeys.Apply(_preferences.Bindings, startup: true);
-            if (_preferences.FirstLaunch || _preferences.Error != null)
-            {
-                ShowSettings();
+                var actual = LoginTask.Read();
+                _preferences.AutoStart = actual.Enabled;
+                if (actual.Enabled) _preferences.Administrator = actual.Admin;
             }
-            else if (_tray.Hotkeys.Warning != null)
+            catch (Exception ex) when (LoginTask.IsTaskError(ex))
             {
-                _tray.Notify(_tray.Hotkeys.Warning);
+                _preferences.LoginWarning = $"未能核对开机自启：{ex.Message}";
+            }
+
+            bool redirected = false;
+            if (_preferences.Administrator && !LoginTask.Elevated)
+            {
+                _instance.Dispose();
+                try
+                {
+                    LoginTask.StartElevated();
+                    redirected = true;
+                    Exit();
+                }
+                catch (Exception ex) when (LoginTask.IsTaskError(ex))
+                {
+                    _preferences.LoginWarning = $"本次以普通权限运行：{ex.Message}";
+                    _instance = Shell.CreateMutexEx(0, $@"Local\{_instanceName}", 0, 0x00100000);
+                    if (Marshal.GetLastPInvokeError() == 183)
+                    {
+                        TrayHost.ActivateExisting(_instanceName);
+                        redirected = true;
+                        Exit();
+                    }
+                }
+            }
+            if (!redirected)
+            {
+                StartResident();
             }
         }
         else
@@ -65,6 +87,31 @@ public partial class App : Application
             TrayHost.ActivateExisting(_instanceName);
             _instance.Dispose();
             Exit();
+        }
+    }
+
+    private void StartResident()
+    {
+        _tray = new TrayHost(_instanceName, ShowSettings, Quit, _preferences);
+        _windows = new WindowController(_preferences, _tray);
+        _monitor = new WindowMonitor(_windows);
+        _monitor.Destroyed += hwnd =>
+        {
+            if (_panelTarget == hwnd)
+            {
+                _panelTarget = 0;
+                _panel?.Close();
+            }
+        };
+        _tray.Hotkeys.Pressed += OnShortcut;
+        _tray.Hotkeys.Apply(_preferences.Bindings, startup: true);
+        if (_preferences.FirstLaunch || _preferences.Error != null)
+        {
+            ShowSettings();
+        }
+        else if (_tray.Hotkeys.Warning != null)
+        {
+            _tray.Notify(_tray.Hotkeys.Warning);
         }
     }
 

@@ -99,7 +99,7 @@ public sealed partial class MainWindow : Window
 
     private void UpdateWarning()
     {
-        Warning.Message = _preferences.Error ?? _hotkeys.Warning ?? "";
+        Warning.Message = _preferences.Error ?? _preferences.LoginWarning ?? _hotkeys.Warning ?? "";
         Warning.IsOpen = Warning.Message.Length > 0;
     }
 
@@ -116,7 +116,7 @@ public sealed partial class MainWindow : Window
             sender.Header = item.Content;
             PageHost.Content = _preferences.Page switch
             {
-                "General" => new GeneralPage(_preferences.Theme, theme =>
+                "General" => new GeneralPage(_preferences, theme =>
                 {
                     _preferences.Theme = theme;
                     _preferences.Save();
