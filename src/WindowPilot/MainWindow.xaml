@@ -6,13 +6,8 @@
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
-    <Grid x:Name="Root" RowDefinitions="Auto,*" Language="zh-CN">
-        <TitleBar x:Name="AppTitleBar" Title="WindowPilot">
-            <TitleBar.IconSource>
-                <ImageIconSource ImageSource="Assets/AppIcon.ico" />
-            </TitleBar.IconSource>
-        </TitleBar>
-        <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Auto" ExpandedModeThresholdWidth="800"
+    <Grid x:Name="Root" Language="zh-CN">
+        <NavigationView x:Name="Navigation" PaneDisplayMode="Auto" ExpandedModeThresholdWidth="800"
                         OpenPaneLength="224" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
                         IsTitleBarAutoPaddingEnabled="False" SelectionChanged="OnSelectionChanged">
             <NavigationView.MenuItems>

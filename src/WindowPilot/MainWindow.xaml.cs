@@ -18,24 +18,39 @@ public sealed partial class MainWindow : Window
         _preferences = preferences;
         _hotkeys = hotkeys;
         InitializeComponent();
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
-        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
-        Closed += (_, _) => _preferences.Save();
-        Activated += (_, args) =>
-        {
-            if (args.WindowActivationState == WindowActivationState.Deactivated && PageHost.Content is HotkeysPage page)
-            {
-                page.EndRecording();
-            }
-        };
 
-        Root.ActualThemeChanged += (_, _) => UpdateCaption();
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
+        Closed += OnClosed;
+        Activated += OnActivated;
+
         ApplyTheme();
-        UpdateCaption();
+
         Navigation.SelectedItem = Navigation.MenuItems.Concat(Navigation.FooterMenuItems)
             .OfType<NavigationViewItem>().FirstOrDefault(item => (string)item.Tag == preferences.Page)
             ?? Navigation.MenuItems[0];
+    }
+
+    private void OnActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState == WindowActivationState.Deactivated && PageHost.Content is HotkeysPage page)
+        {
+            page.EndRecording();
+        }
+    }
+
+    private void OnClosed(object sender, WindowEventArgs args)
+    {
+        _preferences.Save();
+        AppWindow.Changed -= TrackBounds;
+        Activated -= OnActivated;
+        Closed -= OnClosed;
+
+        Navigation.SelectionChanged -= OnSelectionChanged;
+        PageHost.Content = null;
+        Root.Children.Clear();
+
+        SystemBackdrop = null;
+        Content = null;
     }
 
     private void RestoreBounds()
@@ -83,12 +98,6 @@ public sealed partial class MainWindow : Window
             // 后台启动没有前台权限时，通过任务栏提醒用户。
             Shell.FlashWindow(hwnd, true);
         }
-    }
-
-    private void UpdateCaption()
-    {
-        AppWindow.TitleBar.ButtonForegroundColor = Root.ActualTheme == ElementTheme.Dark
-            ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
     }
 
     private void ApplyTheme()

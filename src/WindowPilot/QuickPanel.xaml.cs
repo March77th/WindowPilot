@@ -38,12 +38,21 @@ public sealed partial class QuickPanel : Window
         RenderPresets();
         UpdateListLabel();
         settings.PresetsChanged += RenderPresets;
-        Activated += (_, _) => UpdateListLabel();
-        Closed += (_, _) =>
-        {
-            settings.PresetsChanged -= RenderPresets;
-            _lifetime.Cancel();
-        };
+        Activated += OnActivated;
+        Closed += OnClosed;
+    }
+
+    private void OnActivated(object sender, WindowActivatedEventArgs args) => UpdateListLabel();
+
+    private void OnClosed(object sender, WindowEventArgs args)
+    {
+        _settings.PresetsChanged -= RenderPresets;
+        Activated -= OnActivated;
+        Closed -= OnClosed;
+        _lifetime.Cancel();
+        Presets.Children.Clear();
+        SystemBackdrop = null;
+        Content = null;
     }
 
     internal void ShowAtTarget()

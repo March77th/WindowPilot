@@ -115,12 +115,24 @@ public partial class App : Application
         }
     }
 
+    // XAML 视图占用的原生内存不计入托管堆，窗口销毁后再释放包装对象。
+    private static void ReleaseView()
+    {
+        Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(
+            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false));
+    }
+
     private void ShowSettings()
     {
         if (_settings == null)
         {
             _settings = new MainWindow(_preferences, _tray!.Hotkeys);
-            _settings.Closed += (_, _) => _settings = null;
+            _settings.Closed += (_, _) =>
+            {
+                _settings = null;
+                ReleaseView();
+            };
         }
 
         _settings.BringToFront();
@@ -163,6 +175,7 @@ public partial class App : Application
                 _panel.Closed += (_, _) =>
                 {
                     _panel = null;
+                    ReleaseView();
                     _panelTarget = 0;
                 };
                 _panel.ShowAtTarget();
