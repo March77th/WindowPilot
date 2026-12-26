@@ -50,24 +50,6 @@ begin
     WizardForm.RunList.AddCheckBox('开机自启', '', 0, True, True, False, True, nil);
 end;
 
-function NextButtonClick(CurPageID: Integer): Boolean;
-var
-  Code: Integer;
-  Startup: Boolean;
-begin
-  Result := True;
-  if (CurPageID = wpFinished) and not WizardSilent and WizardForm.RunList.Visible then begin
-    // 只把原生的“立即启动”项交给 [Run] 处理。
-    Startup := WizardForm.RunList.Checked[1];
-    WizardForm.RunList.Items.Delete(1);
-    if Startup then begin
-      if not ExecAsOriginalUser(ExpandConstant('{app}\WindowPilot.exe'), '--install-startup',
-        ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-        MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
-    end;
-  end;
-end;
-
 function GetShellWindow: HWND;
   external 'GetShellWindow@user32.dll stdcall';
 function GetWindowThreadProcessId(Window: HWND; var ProcessID: Cardinal): Cardinal;
@@ -86,6 +68,75 @@ begin
   if Owner.Properties_.Item('ReturnValue').Value <> 0 then
     RaiseException('无法确定登录账户。');
   Result := Owner.Properties_.Item('Sid').Value;
+end;
+
+function DesktopSid(Wmi: Variant): String;
+var
+  ShellPID: Cardinal;
+begin
+  if GetWindowThreadProcessId(GetShellWindow, ShellPID) = 0 then
+    RaiseException('未识别当前交互用户。');
+  Result := ProcessSid(Wmi, ShellPID);
+end;
+
+procedure FinishInstall(Startup, Launch: Boolean);
+var
+  Locator, Wmi: Variant;
+  Sid, Dir, Exe: String;
+  Mode, Code: Integer;
+  SameAccount, UseSetup, Started: Boolean;
+begin
+  Locator := CreateOleObject('WbemScripting.SWbemLocator');
+  Wmi := Locator.ConnectServer('.', 'root\cimv2');
+  Sid := DesktopSid(Wmi);
+  SameAccount := Sid = ProcessSid(Wmi, GetCurrentProcessId);
+  Dir := ExpandConstant('{app}');
+  Exe := Dir + '\WindowPilot.exe';
+
+  // 10/11 表示目录受保护且偏好管理员/普通权限，12 表示仅走原用户路径。
+  if not ExecAsOriginalUser(Exe, '--install-check ' + Sid, Dir, SW_HIDE, ewWaitUntilTerminated, Mode)
+     or ((Mode <> 10) and (Mode <> 11) and (Mode <> 12)) then
+    RaiseException('无法核对登录账户或启动 WindowPilot。');
+  UseSetup := SameAccount and (Mode <> 12) and
+    (CompareText(Dir, ExpandConstant('{autopf}\WindowPilot')) = 0);
+
+  if Startup then begin
+    if UseSetup then
+      Started := Exec(Exe, '--install-startup ' + Sid, Dir, SW_HIDE, ewWaitUntilTerminated, Code)
+    else
+      Started := ExecAsOriginalUser(Exe, '--install-startup ' + Sid, Dir, SW_HIDE, ewWaitUntilTerminated, Code);
+    if not Started or (Code <> 0) then
+      MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
+  end;
+  if Launch then begin
+    if UseSetup and (Mode = 10) then
+      Started := Exec(Exe, '--install-launch ' + Sid, Dir, SW_SHOWNORMAL, ewNoWait, Code)
+    else
+      Started := ExecAsOriginalUser(Exe, '--install-launch ' + Sid, Dir, SW_SHOWNORMAL, ewNoWait, Code);
+    if not Started then
+      MsgBox('无法启动 WindowPilot，请从开始菜单打开。', mbError, MB_OK);
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Startup, Launch: Boolean;
+begin
+  Result := True;
+  if (CurPageID = wpFinished) and not WizardSilent and WizardForm.RunList.Visible then begin
+    Launch := WizardForm.RunList.Checked[0];
+    Startup := WizardForm.RunList.Checked[1];
+    WizardForm.RunList.Items.Delete(1);
+    // 两项均在核对账户后执行，避免 [Run] 再次启动。
+    WizardForm.RunList.Checked[0] := False;
+    if Startup or Launch then begin
+      try
+        FinishInstall(Startup, Launch);
+      except
+        MsgBox('安装已完成，未能执行完成页选项。' + GetExceptionMessage, mbError, MB_OK);
+      end;
+    end;
+  end;
 end;
 
 procedure RemoveLoginTask(Sid: String);
@@ -119,17 +170,14 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  ShellPID: Cardinal;
   Locator, Wmi: Variant;
   Sid: String;
 begin
   if CurUninstallStep = usUninstall then begin
     try
-      if GetWindowThreadProcessId(GetShellWindow, ShellPID) = 0 then
-        RaiseException('未识别当前交互用户。');
       Locator := CreateOleObject('WbemScripting.SWbemLocator');
       Wmi := Locator.ConnectServer('.', 'root\cimv2');
-      Sid := ProcessSid(Wmi, ShellPID);
+      Sid := DesktopSid(Wmi);
       try
         RemoveLoginTask(Sid);
       except

@@ -32,13 +32,18 @@ internal static class LoginTask
         }
         else
         {
-            // 由当前桌面的资源管理器启动，避免子进程继承管理员权限。
-            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true)!)!;
-            int hwnd = 0;
-            dynamic desktop = shell.Windows().FindWindowSW(0, null, 8, out hwnd, 1);
-            desktop.Document.Application.ShellExecute(Exe, args, AppContext.BaseDirectory, "open", 1);
+            StartAsDesktopUser(args);
             await WaitForReplacementAsync(id, null);
         }
+    }
+
+    public static void StartAsDesktopUser(string args)
+    {
+        // 由当前桌面的资源管理器启动，避免子进程继承管理员权限。
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true)!)!;
+        int hwnd = 0;
+        dynamic desktop = shell.Windows().FindWindowSW(0, null, 8, out hwnd, 1);
+        desktop.Document.Application.ShellExecute(Exe, args, AppContext.BaseDirectory, "open", 1);
     }
 
     private static async Task WaitForReplacementAsync(string id, Process? process)
@@ -124,7 +129,7 @@ internal static class LoginTask
         }
     }
 
-    private static void EnsureProtected()
+    public static void EnsureProtected()
     {
         if (!CanElevate())
         {

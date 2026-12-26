@@ -32,20 +32,47 @@ public partial class App : Application
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         var command = Environment.GetCommandLineArgs();
-        if (command is [_, "--install-startup"])
+        bool installLaunch = false;
+        if (command is [_, "--install-check" or "--install-startup" or "--install-launch", ..])
         {
-            // 安装完成页仅注册任务，首次交互启动时再创建配置。
-            try
-            {
-                _preferences.Load();
-                await LoginTask.ChangeAsync(true, _preferences.Administrator);
-            }
-            catch (Exception ex) when (LoginTask.IsTaskError(ex))
+            if (command.Length != 3 || command[2] != WindowsIdentity.GetCurrent().User!.Value)
             {
                 Environment.ExitCode = 1;
             }
-            Exit();
-            return;
+            else
+            {
+                _preferences.Load();
+                try
+                {
+                    if (command[1] == "--install-check")
+                    {
+                        // 与安装脚本约定：10 管理员，11 普通权限，12 仅使用原账户。
+                        LoginTask.EnsureProtected();
+                        Environment.ExitCode = _preferences.Administrator ? 10 : 11;
+                    }
+                    else if (command[1] == "--install-startup")
+                    {
+                        await LoginTask.ChangeAsync(true, _preferences.Administrator);
+                    }
+                    else if (LoginTask.Elevated && !_preferences.Administrator)
+                    {
+                        LoginTask.StartAsDesktopUser("");
+                    }
+                    else
+                    {
+                        installLaunch = true;
+                    }
+                }
+                catch (Exception ex) when (LoginTask.IsTaskError(ex))
+                {
+                    Environment.ExitCode = command[1] == "--install-check" ? 12 : 1;
+                }
+            }
+            if (!installLaunch)
+            {
+                Exit();
+                return;
+            }
         }
         if (LoginTask.HandleCommand(command))
         {
@@ -87,7 +114,7 @@ public partial class App : Application
         }
         else if (error != 183) // ERROR_ALREADY_EXISTS
         {
-            _preferences.Load();
+            if (!installLaunch) _preferences.Load();
             try
             {
                 _preferences.AutoStart = LoginTask.Read().Enabled;
