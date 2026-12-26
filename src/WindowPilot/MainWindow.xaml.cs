@@ -27,7 +27,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
         Root.Children.Add(combo);
         _host.Activated += OnActivated;
 
-        ApplyTheme();
+        RefreshStatus();
 
         Navigation.SelectedItem = Navigation.MenuItems.Concat(Navigation.FooterMenuItems)
             .OfType<NavigationViewItem>().FirstOrDefault(item => (string)item.Tag == preferences.Page)
@@ -102,9 +102,8 @@ public sealed partial class MainWindow : UserControl, IDisposable
         }
     }
 
-    private void ApplyTheme()
+    private void RefreshStatus()
     {
-        Root.RequestedTheme = _preferences.Theme;
         RestartMessage.Text = "重启 WindowPilot 后应用新的运行权限。";
         RestartNotice.Visibility = _preferences.Administrator != LoginTask.Elevated ? Visibility.Visible : Visibility.Collapsed;
         UpdateWarning();
@@ -145,12 +144,12 @@ public sealed partial class MainWindow : UserControl, IDisposable
             sender.Header = item.Content;
             PageHost.Content = _preferences.Page switch
             {
-                "General" => new GeneralPage(_preferences, ApplyTheme),
+                "General" => new GeneralPage(_preferences, RefreshStatus),
                 "Centering" => new CenteringPage(_preferences, UpdateWarning),
                 "Rules" => new CenteringPage(_preferences, UpdateWarning, rules: true),
                 "Panel" => new PanelPage(_preferences, UpdateWarning),
                 "Hotkeys" => new HotkeysPage(_hotkeys, UpdateWarning),
-                "Backup" => new BackupPage(_host.AppWindow.Id, _preferences, _hotkeys, ApplyTheme),
+                "Backup" => new BackupPage(_host.AppWindow.Id, _preferences, _hotkeys, RefreshStatus),
                 "About" => new AboutPage(),
                 _ => throw new InvalidOperationException()
             };

@@ -4,21 +4,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel Spacing="6">
         <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource SettingsCard}">
-            <FontIcon Glyph="&#xE790;" />
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="应用主题" TextWrapping="Wrap" />
-                <TextBlock Text="选择设置窗口的外观" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
-            <Grid Grid.Column="2" Width="252" VerticalAlignment="Center" ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto">
-                <TextBlock Text="浅色" Tag="0" Tapped="ChooseTheme" HorizontalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="深色" Tag="1" Tapped="ChooseTheme" HorizontalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="跟随系统" Tag="2" Tapped="ChooseTheme" HorizontalAlignment="Center" />
-                <Slider Grid.Row="1" Grid.ColumnSpan="3" x:Name="ThemePicker" Margin="30,0" Minimum="0" Maximum="2"
-                        StepFrequency="1" IsThumbToolTipEnabled="False" />
-            </Grid>
-        </Grid>
-        <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource SettingsCard}">
             <FontIcon Glyph="&#xE7E8;" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
                 <TextBlock Text="开机自启" TextWrapping="Wrap" />

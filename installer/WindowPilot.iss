@@ -1,4 +1,4 @@
-﻿#define SourceRoot "..\artifacts\P10-clean"
+#define SourceRoot "..\artifacts\P10-clean"
 #define ProductVersion GetStringFileInfo(SourceRoot + "\WindowPilot.exe", "ProductVersion")
 [Setup]
 AppId=WindowPilot
@@ -44,32 +44,27 @@ Name: "{commondesktop}\WindowPilot"; Filename: "{app}\WindowPilot.exe"; WorkingD
 Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Description: "立即启动 WindowPilot"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [Code]
-var
-  Startup: TNewCheckBox;
-
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if (CurPageID = wpFinished) and WizardForm.RunList.Visible then begin
-    WizardForm.RunList.Height := ScaleY(26);
-    Startup := TNewCheckBox.Create(WizardForm);
-    Startup.Parent := WizardForm.RunList.Parent;
-    Startup.SetBounds(WizardForm.RunList.Left, WizardForm.RunList.Top + WizardForm.RunList.Height,
-      WizardForm.RunList.Width, ScaleY(22));
-    Startup.Caption := '开机自启';
-    Startup.Checked := True;
-  end;
+  if (CurPageID = wpFinished) and WizardForm.RunList.Visible then
+    WizardForm.RunList.AddCheckBox('开机自启', '', 0, True, True, False, True, nil);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
   Code: Integer;
+  Startup: Boolean;
 begin
   Result := True;
-  // 先按原用户设置登录任务，再由 [Run] 独立处理立即启动。
-  if (CurPageID = wpFinished) and not WizardSilent and (Startup <> nil) and Startup.Checked then begin
-    if not ExecAsOriginalUser(ExpandConstant('{app}\WindowPilot.exe'), '--install-startup',
-      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-      MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
+  if (CurPageID = wpFinished) and not WizardSilent and WizardForm.RunList.Visible then begin
+    // 只把原生的“立即启动”项交给 [Run] 处理。
+    Startup := WizardForm.RunList.Checked[1];
+    WizardForm.RunList.Items.Delete(1);
+    if Startup then begin
+      if not ExecAsOriginalUser(ExpandConstant('{app}\WindowPilot.exe'), '--install-startup',
+        ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+        MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
+    end;
   end;
 end;
 
@@ -79,8 +74,6 @@ function GetWindowThreadProcessId(Window: HWND; var ProcessID: Cardinal): Cardin
   external 'GetWindowThreadProcessId@user32.dll stdcall';
 function GetCurrentProcessId: Cardinal;
   external 'GetCurrentProcessId@kernel32.dll stdcall';
-function GetFileAttributes(Path: String): Cardinal;
-  external 'GetFileAttributesW@kernel32.dll stdcall';
 function CredDelete(Target: String; CredentialType, Flags: Cardinal): BOOL;
   external 'CredDeleteW@advapi32.dll stdcall';
 
@@ -124,37 +117,11 @@ begin
     MsgBox(Text, mbInformation, MB_OK);
 end;
 
-function ChooseRemoveSettings: Boolean;
-var
-  Form: TSetupForm;
-  Option: TNewCheckBox;
-  Confirm: TNewButton;
-begin
-  Form := CreateCustomForm(340, 96, False, True);
-  try
-    Form.Caption := '卸载 WindowPilot';
-    Option := TNewCheckBox.Create(Form);
-    Option.Parent := Form;
-    Option.SetBounds(ScaleX(16), ScaleY(14), Form.ClientWidth - ScaleX(32), ScaleY(24));
-    Option.Caption := '同时删除当前用户的 WindowPilot 配置';
-    Option.Checked := False;
-    Confirm := TNewButton.Create(Form);
-    Confirm.Parent := Form;
-    Confirm.SetBounds(Form.ClientWidth - ScaleX(106), ScaleY(55), ScaleX(90), ScaleY(26));
-    Confirm.Caption := '继续卸载';
-    Confirm.Default := True;
-    Confirm.ModalResult := mrOk;
-    Result := (Form.ShowModal() = mrOk) and Option.Checked;
-  finally
-    Form.Free;
-  end;
-end;
-
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ShellPID: Cardinal;
   Locator, Wmi: Variant;
-  Sid, Dir: String;
+  Sid: String;
 begin
   if CurUninstallStep = usUninstall then begin
     try
@@ -168,24 +135,13 @@ begin
       except
         NotifyCleanup('无法删除当前用户的登录任务。' + GetExceptionMessage);
       end;
-      // 提权时可能输入了另一个账户的凭据，不能清除此账户的配置。
+      // 只在卸载进程与登录用户同账户时删除 WebDAV 凭据。
       if Sid = ProcessSid(Wmi, GetCurrentProcessId) then begin
         if not CredDelete('WindowPilot/WebDAV', 1, 0) then
           if DLLGetLastError <> 1168 then
             NotifyCleanup('未能移除 WebDAV 凭据。');
-        Dir := ExpandConstant('{localappdata}\WindowPilot');
-        // 不跟随用户目录下的联接或符号链接。
-        if DirExists(Dir) and ((GetFileAttributes(Dir) and $400) <> 0) then
-          NotifyCleanup('配置目录是重解析点，已保留。')
-        else if FileExists(Dir + '\settings.json') and not UninstallSilent then
-          if ChooseRemoveSettings then begin
-            if not DeleteFile(Dir + '\settings.json') then
-              NotifyCleanup('未能删除配置文件。');
-            DeleteFile(Dir + '\settings.json.tmp');
-            RemoveDir(Dir);
-          end;
       end else
-        NotifyCleanup('卸载授权账户与登录用户不同。已保留本机配置，请登录原账户后在凭据管理器中移除 WindowPilot/WebDAV。');
+        NotifyCleanup('卸载授权账户与登录用户不同。请登录原账户后在凭据管理器中移除 WindowPilot/WebDAV。');
     except
       NotifyCleanup('无法确认用户身份，已保留用户数据。' + GetExceptionMessage);
     end;

@@ -28,8 +28,7 @@ internal sealed partial class Preferences
     // 导出仅从白名单构造，避免泄露本机窗口状态、WebDAV 和登录凭据。
     public JsonObject Export() => JsonSerializer.SerializeToNode(new
     {
-        schemaVersion = 1,
-        general = new { theme = Theme.ToString() },
+        schemaVersion = SchemaVersion,
         Centering, Blacklist, Whitelist, Rules, Presets,
         panel = new { CenterAfterResize },
         hotkeys = Bindings,
@@ -41,7 +40,7 @@ internal sealed partial class Preferences
         var source = JsonNode.Parse(json) as JsonObject ?? throw new JsonException();
         var data = Export();
         bool found = false;
-        if (source["schemaVersion"]?.GetValue<int>() != 1) throw new JsonException();
+        if (source["schemaVersion"]?.GetValue<int>() != SchemaVersion) throw new JsonException();
         foreach (var (key, value) in source)
         {
             if (key != "schemaVersion" && data.ContainsKey(key))
@@ -96,7 +95,6 @@ internal sealed partial class Preferences
 
     private void SetGroups(Preferences source)
     {
-        Theme = source.Theme;
         Centering = source.Centering;
         Blacklist = source.Blacklist;
         Whitelist = source.Whitelist;

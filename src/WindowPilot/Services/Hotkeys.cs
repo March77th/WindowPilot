@@ -8,7 +8,7 @@ internal enum Shortcut { Center, Panel, Pause }
 internal sealed class Hotkeys(nint hwnd, Preferences settings) : IDisposable
 {
     // 高字节为 MOD_*，低字节为虚拟键码。相同组合复用注册 ID，允许批量交换。
-    public static int[] Defaults => [0x1C0, 0x80D, 0];
+    public static int[] Defaults => [0x1C0, 0x131, 0];
     public static readonly string[] Labels = ["当前窗口居中", "快捷尺寸面板", "暂停或恢复自动居中"];
     private readonly HashSet<int> _registered = [];
     public string? Warning { get; private set; }

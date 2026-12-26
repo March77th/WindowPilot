@@ -78,9 +78,7 @@ public partial class App : Application
             _preferences.Load();
             try
             {
-                var actual = LoginTask.Read();
-                _preferences.AutoStart = actual.Enabled;
-                if (actual.Enabled) _preferences.Administrator = actual.Admin;
+                _preferences.AutoStart = LoginTask.Read().Enabled;
             }
             catch (Exception ex) when (LoginTask.IsTaskError(ex))
             {

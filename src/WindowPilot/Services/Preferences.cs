@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.UI.Xaml;
 using WindowPilot.Core;
 
 namespace WindowPilot.Services;
@@ -16,13 +15,12 @@ internal sealed partial class Preferences
 {
     private readonly string _path = Path.Combine(
         Environment.GetEnvironmentVariable("LOCALAPPDATA")!, "WindowPilot", "settings.json");
-    private JsonObject _document = new() { ["schemaVersion"] = 1, ["general"] = new JsonObject() };
+    private const int SchemaVersion = 2;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private bool _readOnly;
 
     public bool FirstLaunch { get; private set; }
     public string? Error { get; private set; }
-    public ElementTheme Theme { get; set; } = ElementTheme.Light;
     public string Page { get; set; } = "General";
     public WindowBounds? Bounds { get; set; }
     public int[] Bindings { get; set; } = Hotkeys.Defaults;
@@ -33,7 +31,7 @@ internal sealed partial class Preferences
     public List<SizeRule> Rules { get; private set; } = [];
     public List<WindowMatch> ActiveList => Centering.UseWhitelist ? Whitelist : Blacklist;
     public bool AutoStart { get; set; }
-    public bool Administrator { get; set; }
+    public bool Administrator { get; set; } = true;
     public string? LoginWarning { get; set; }
     public string Display { get; set; } = "original";
 
@@ -95,8 +93,13 @@ internal sealed partial class Preferences
             try
             {
                 var data = JsonNode.Parse(File.ReadAllText(_path)) as JsonObject;
-                Parse(data);
-                Connection = data?["webDav"]?.Deserialize<DavConnection>(Json);
+                // 测试阶段不迁移旧版配置。
+                FirstLaunch = data?["schemaVersion"]?.GetValue<int>() < SchemaVersion;
+                if (!FirstLaunch)
+                {
+                    Parse(data);
+                    Connection = data?["webDav"]?.Deserialize<DavConnection>(Json);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
             {
@@ -110,9 +113,7 @@ internal sealed partial class Preferences
 
     private void Parse(JsonObject? data)
     {
-        if (data?["schemaVersion"]?.GetValue<int>() != 1 || data["general"] is not JsonObject general
-            || !Enum.TryParse<ElementTheme>(general["theme"]?.GetValue<string>(), out var theme)
-            || !Enum.IsDefined(theme))
+        if (data?["schemaVersion"]?.GetValue<int>() != SchemaVersion)
         {
             throw new JsonException();
         }
@@ -133,7 +134,7 @@ internal sealed partial class Preferences
         Blacklist = data["blacklist"]?.Deserialize<List<WindowMatch>>(Json) ?? Blacklist;
         Whitelist = data["whitelist"]?.Deserialize<List<WindowMatch>>(Json) ?? Whitelist;
         Rules = data["rules"]?.Deserialize<List<SizeRule>>(Json) ?? Rules;
-        Administrator = data["machine"]?["administrator"]?.GetValue<bool>() ?? false;
+        Administrator = data["machine"]?["administrator"]?.GetValue<bool>() ?? Administrator;
         AutoStart = data["machine"]?["autoStart"]?.GetValue<bool>() ?? false;
         Display = data["machine"]?["display"]?.GetValue<string>() ?? Display;
         if (Centering.Threshold is < 0 or > 100 || Blacklist.Concat(Whitelist).Any(x => x == null)
@@ -148,9 +149,7 @@ internal sealed partial class Preferences
         }
         CenterAfterResize = data["panel"]?["centerAfterResize"]?.GetValue<bool>() ?? true;
         Presets = presets;
-        _document = data;
         Bindings = keys;
-        Theme = theme;
     }
 
     public DavConnection? Connection { get; set; }
@@ -159,24 +158,13 @@ internal sealed partial class Preferences
     {
         if (!_readOnly)
         {
-            _document["general"]!["theme"] = Theme.ToString();
-            _document["centering"] = JsonSerializer.SerializeToNode(Centering, Json);
-            _document["blacklist"] = JsonSerializer.SerializeToNode(Blacklist, Json);
-            _document["whitelist"] = JsonSerializer.SerializeToNode(Whitelist, Json);
-            _document["rules"] = JsonSerializer.SerializeToNode(Rules, Json);
-            _document["machine"] ??= new JsonObject();
-            _document["machine"]!["autoStart"] = AutoStart;
-            _document["machine"]!["administrator"] = Administrator;
-            _document["machine"]!["display"] = Display;
-            _document["hotkeys"] = JsonSerializer.SerializeToNode(Bindings, Json);
-            _document["presets"] = JsonSerializer.SerializeToNode(Presets, Json);
-            _document["panel"] = JsonSerializer.SerializeToNode(new { CenterAfterResize }, Json);
-            _document["webDav"] = JsonSerializer.SerializeToNode(Connection, Json);
-            _document["ui"] = JsonSerializer.SerializeToNode(new { Page, Bounds }, Json);
+            var document = Export();
+            document["webDav"] = JsonSerializer.SerializeToNode(Connection, Json);
+            document["ui"] = JsonSerializer.SerializeToNode(new { Page, Bounds }, Json);
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-                File.WriteAllText(_path + ".tmp", _document.ToJsonString(Json));
+                File.WriteAllText(_path + ".tmp", document.ToJsonString(Json));
                 File.Move(_path + ".tmp", _path, true);
                 Error = null;
             }
