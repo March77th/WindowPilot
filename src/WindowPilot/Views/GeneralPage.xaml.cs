@@ -28,6 +28,7 @@ public sealed partial class GeneralPage : Page
         if (!_updating)
         {
             _updating = true;
+            _settings.PendingOperations++;
             Startup.IsEnabled = Administrator.IsEnabled = false;
             string? error = await _settings.ChangeLoginAsync(Startup.IsOn, Administrator.IsOn);
             Startup.IsOn = _settings.AutoStart;
@@ -35,6 +36,7 @@ public sealed partial class GeneralPage : Page
             Status.Message = error ?? "";
             Status.IsOpen = error != null;
             Startup.IsEnabled = Administrator.IsEnabled = true;
+            _settings.PendingOperations--;
             _updating = false;
             _refresh();
         }

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using WindowPilot.Core;
+using WindowPilot.Interop;
 
 namespace WindowPilot.Services;
 
@@ -18,6 +19,16 @@ internal sealed partial class Preferences
     private const int SchemaVersion = 2;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private bool _readOnly;
+    public int PendingOperations { get; set; }
+
+    public void ClearLocalData()
+    {
+        File.Delete(_path + ".tmp");
+        CredentialStore.Delete();
+        File.Delete(_path);
+        // 退出时各视图仍会调用 Save，不能写回旧配置。
+        _readOnly = true;
+    }
 
     public bool FirstLaunch { get; private set; }
     public string? Error { get; private set; }

@@ -19,6 +19,7 @@ public partial class App : Application
     private WindowController? _windows;
     private Window? _panel;
     private bool _quitting;
+    private bool _resetting;
     private nint _panelTarget;
     private WindowMonitor? _monitor;
     private readonly Preferences _preferences = new();
@@ -156,7 +157,7 @@ public partial class App : Application
             if (!_quitting)
             {
                 args.Cancel = true;
-                if (host.Content != null) ReleaseView(host);
+                if (!_resetting && host.Content != null) ReleaseView(host);
             }
         };
         return host;
@@ -235,6 +236,26 @@ public partial class App : Application
                 _tray!.Notify("当前窗口不可用，请选择其他应用窗口。");
             }
         }
+    }
+
+    internal async Task ResetAsync()
+    {
+        if (_preferences.PendingOperations > 0)
+        {
+            throw new InvalidOperationException("请等待自启设置或备份操作完成后再试。");
+        }
+        _resetting = true;
+        try
+        {
+            await LoginTask.ChangeAsync(false, false);
+            _preferences.AutoStart = false;
+            _preferences.ClearLocalData();
+        }
+        finally
+        {
+            _resetting = false;
+        }
+        Quit();
     }
 
     internal async Task RestartAsync()

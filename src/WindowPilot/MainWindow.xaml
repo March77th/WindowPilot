@@ -5,7 +5,7 @@
     <Grid x:Name="Root" Language="zh-CN">
         <NavigationView x:Name="Navigation" PaneDisplayMode="Auto" ExpandedModeThresholdWidth="800"
                         OpenPaneLength="224" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
-                        IsTitleBarAutoPaddingEnabled="False" SelectionChanged="OnSelectionChanged">
+                        IsTitleBarAutoPaddingEnabled="False" SelectionChanged="OnSelectionChanged" ItemInvoked="OnItemInvoked">
             <NavigationView.MenuItems>
                 <NavigationViewItem Content="常规设置" Tag="General" Icon="Setting" />
                 <NavigationViewItemHeader Content="窗口管理" />
@@ -21,6 +21,7 @@
                 <NavigationViewItem Content="备份与同步" Tag="Backup" Icon="Sync" />
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="ResetData" Content="重置用户数据" SelectsOnInvoked="False" Icon="Refresh" />
                 <NavigationViewItem Content="关于" Tag="About">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE946;" />

@@ -156,10 +156,10 @@ internal static class LoginTask
         return task;
     }
 
-    public static (bool Enabled, bool Admin) Read()
+    public static (bool Enabled, bool Admin) Read(bool includeDisabled = false)
     {
         dynamic? task = Find(Connect().GetFolder(@"\"));
-        return task is not null && (bool)task.Enabled ? (true, (int)task.Definition.Principal.RunLevel == 1) : (false, false);
+        return task is not null && (includeDisabled || (bool)task.Enabled) ? (true, (int)task.Definition.Principal.RunLevel == 1) : (false, false);
     }
 
     private static void Write(bool enable, bool admin)
@@ -236,7 +236,7 @@ internal static class LoginTask
 
     public static async Task ChangeAsync(bool enabled, bool admin)
     {
-        var previous = await Task.Run(Read);
+        var previous = await Task.Run(() => Read(includeDisabled: !enabled));
         if (admin) await Task.Run(EnsureProtected);
         if (enabled != previous.Enabled || (enabled && admin != previous.Admin))
         {
@@ -254,7 +254,7 @@ internal static class LoginTask
             {
                 await Task.Run(() => Write(enabled, admin));
             }
-            var actual = await Task.Run(Read);
+            var actual = await Task.Run(() => Read(includeDisabled: !enabled));
             if (actual.Enabled != enabled || (enabled && actual.Admin != admin))
             {
                 throw new InvalidOperationException("登录任务实际状态与请求不一致。");

@@ -30,7 +30,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
         RefreshStatus();
 
         Navigation.SelectedItem = Navigation.MenuItems.Concat(Navigation.FooterMenuItems)
-            .OfType<NavigationViewItem>().FirstOrDefault(item => (string)item.Tag == preferences.Page)
+            .OfType<NavigationViewItem>().FirstOrDefault(item => item.Tag is string page && page == preferences.Page)
             ?? Navigation.MenuItems[0];
     }
 
@@ -129,6 +129,37 @@ public sealed partial class MainWindow : UserControl, IDisposable
     {
         Warning.Message = _preferences.Error ?? _preferences.LoginWarning ?? _hotkeys.Warning ?? "";
         Warning.IsOpen = Warning.Message.Length > 0;
+    }
+
+    private async void OnItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItemContainer == ResetData)
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
+                Title = "重置所有用户数据？",
+                Content = "将清除当前用户的所有本机设置、窗口规则、尺寸预设、快捷键和 WebDAV 连接及凭据，并移除开机自启任务。\n\n已导出的文件和云端备份会保留。重置后 WindowPilot 将退出，下次启动时恢复默认设置。此操作无法撤销。",
+                PrimaryButtonText = "确认重置", CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Close
+            };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                sender.IsEnabled = false;
+                try
+                {
+                    await ((App)Application.Current).ResetAsync();
+                }
+                catch (Exception ex) when (LoginTask.IsTaskError(ex))
+                {
+                    sender.IsEnabled = true;
+                    Warning.Message = ex is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 }
+                        ? "已取消授权，未重置用户数据。" : $"重置未完成：{ex.Message}";
+                    Warning.IsOpen = true;
+                    Scroller.ChangeView(null, 0, null, true);
+                }
+            }
+        }
     }
 
     private void OnSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

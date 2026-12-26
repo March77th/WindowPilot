@@ -16,7 +16,6 @@ public sealed partial class BackupPage : Page
     private readonly Hotkeys _hotkeys;
     private readonly WindowId _window;
     private readonly Action _refresh;
-    private bool _busy;
 
     internal BackupPage(WindowId window, Preferences settings, Hotkeys hotkeys, Action refresh)
     {
@@ -50,9 +49,9 @@ public sealed partial class BackupPage : Page
 
     private async Task RunAsync(Func<Task> operation)
     {
-        if (!_busy)
+        if (_settings.PendingOperations == 0)
         {
-            _busy = true;
+            _settings.PendingOperations++;
             Status.IsOpen = false;
             try
             {
@@ -64,7 +63,7 @@ public sealed partial class BackupPage : Page
             }
             finally
             {
-                _busy = false;
+                _settings.PendingOperations--;
                 ShowConnection();
             }
         }
