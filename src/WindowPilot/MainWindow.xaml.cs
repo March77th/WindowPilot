@@ -21,6 +21,10 @@ public sealed partial class MainWindow : UserControl, IDisposable
         _host = host;
         InitializeComponent();
 
+        // Windows App SDK 2.7.2 下延迟加载 ComboBox 后关窗可能崩溃，先在同一根节点完成初始化。
+        var combo = new ComboBox { Width = 0, Height = 0, IsHitTestVisible = false };
+        combo.Loaded += (_, _) => Root.Children.Remove(combo);
+        Root.Children.Add(combo);
         _host.Activated += OnActivated;
 
         ApplyTheme();
@@ -101,7 +105,25 @@ public sealed partial class MainWindow : UserControl, IDisposable
     private void ApplyTheme()
     {
         Root.RequestedTheme = _preferences.Theme;
+        RestartMessage.Text = "重启 WindowPilot 后应用新的运行权限。";
+        RestartNotice.Visibility = _preferences.Administrator != LoginTask.Elevated ? Visibility.Visible : Visibility.Collapsed;
         UpdateWarning();
+    }
+
+    private async void Restart(object sender, RoutedEventArgs args)
+    {
+        RestartButton.IsEnabled = false;
+        Navigation.IsEnabled = false;
+        try
+        {
+            await ((App)Application.Current).RestartAsync();
+        }
+        catch (Exception ex) when (LoginTask.IsTaskError(ex))
+        {
+            RestartMessage.Text = ex is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 }
+                ? "已取消授权，当前实例继续运行。" : ex.Message;
+            RestartButton.IsEnabled = Navigation.IsEnabled = true;
+        }
     }
 
     private void UpdateWarning()
@@ -123,12 +145,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
             sender.Header = item.Content;
             PageHost.Content = _preferences.Page switch
             {
-                "General" => new GeneralPage(_preferences, theme =>
-                {
-                    _preferences.Theme = theme;
-                    _preferences.Save();
-                    ApplyTheme();
-                }),
+                "General" => new GeneralPage(_preferences, ApplyTheme),
                 "Centering" => new CenteringPage(_preferences, UpdateWarning),
                 "Rules" => new CenteringPage(_preferences, UpdateWarning, rules: true),
                 "Panel" => new PanelPage(_preferences, UpdateWarning),

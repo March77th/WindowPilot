@@ -20,12 +20,13 @@ OutputBaseFilename=WindowPilot-{#ProductVersion}-win-x64-Setup
 Compression=lzma2
 SolidCompression=yes
 RestartApplications=no
+UsePreviousTasks=no
 
 [Languages]
 Name: "zhcn"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
+Name: "desktopicon"; Description: "创建桌面快捷方式"
 
 [Files]
 Source: "{#SourceRoot}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
@@ -43,6 +44,35 @@ Name: "{commondesktop}\WindowPilot"; Filename: "{app}\WindowPilot.exe"; WorkingD
 Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Description: "立即启动 WindowPilot"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [Code]
+var
+  Startup: TNewCheckBox;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and WizardForm.RunList.Visible then begin
+    WizardForm.RunList.Height := ScaleY(26);
+    Startup := TNewCheckBox.Create(WizardForm);
+    Startup.Parent := WizardForm.RunList.Parent;
+    Startup.SetBounds(WizardForm.RunList.Left, WizardForm.RunList.Top + WizardForm.RunList.Height,
+      WizardForm.RunList.Width, ScaleY(22));
+    Startup.Caption := '开机自启';
+    Startup.Checked := True;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Code: Integer;
+begin
+  Result := True;
+  // 先按原用户设置登录任务，再由 [Run] 独立处理立即启动。
+  if (CurPageID = wpFinished) and not WizardSilent and (Startup <> nil) and Startup.Checked then begin
+    if not ExecAsOriginalUser(ExpandConstant('{app}\WindowPilot.exe'), '--install-startup',
+      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
+  end;
+end;
+
 function GetShellWindow: HWND;
   external 'GetShellWindow@user32.dll stdcall';
 function GetWindowThreadProcessId(Window: HWND; var ProcessID: Cardinal): Cardinal;

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
 
 namespace WindowPilot.Services;
 
@@ -16,10 +17,58 @@ internal static class LoginTask
 #endif
     private static readonly string Exe = Environment.ProcessPath!;
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern SafeWaitHandle OpenEvent(uint access, bool inherit, string name);
+
+    public static async Task StartReplacementAsync(bool admin)
+    {
+        string id = Guid.NewGuid().ToString("N");
+        string args = $"--restart {Sid} {admin} {id}";
+        if (admin)
+        {
+            EnsureProtected();
+            using var process = Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true, Verb = "runas", Arguments = args });
+        }
+        else
+        {
+            // 由当前桌面的资源管理器启动，避免子进程继承管理员权限。
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true)!)!;
+            int hwnd = 0;
+            dynamic desktop = shell.Windows().FindWindowSW(0, null, 8, out hwnd, 1);
+            desktop.Document.Application.ShellExecute(Exe, args, AppContext.BaseDirectory, "open", 1);
+        }
+
+        // 只请求 SYNCHRONIZE，跨权限确认同账户的新进程已就绪。
+        for (int i = 0; i < 100; i++)
+        {
+            await Task.Delay(100);
+            using var signal = OpenEvent(0x00100000, false, $@"Local\WindowPilot-{id}");
+            if (!signal.IsInvalid) return;
+        }
+        throw new InvalidOperationException("未能以所选权限重新启动，当前实例继续运行。");
+    }
+
+    public static EventWaitHandle? AnnounceRestart(string[] args)
+    {
+        EventWaitHandle? ready = null;
+        if (args.Length == 5 && args[1] == "--restart" && args[2] == Sid && args[3] == Elevated.ToString()
+            && Guid.TryParseExact(args[4], "N", out _))
+        {
+            ready = new EventWaitHandle(true, EventResetMode.ManualReset, $@"Local\WindowPilot-{args[4]}");
+        }
+        return ready;
+    }
+
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool GetTokenInformation(nint token, int infoClass, out int value, int length, out int returned);
 
-    public static bool Elevated => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+    public static bool Elevated { get; } = IsElevated();
+
+    private static bool IsElevated()
+    {
+        using var user = WindowsIdentity.GetCurrent();
+        return new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator);
+    }
 
     public static bool CanElevate()
     {

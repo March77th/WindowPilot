@@ -39,6 +39,8 @@ public sealed partial class CenteringPage : Page
     private void ConfigureCentering()
     {
         var options = _settings.Centering;
+        EnabledSwitch.Loaded += StateSwitch.AlignLeft;
+        Filter.Loaded += StateSwitch.AlignLeft;
         EnabledSwitch.IsOn = options.Enabled;
         Filter.IsOn = options.FilterSmall;
         Threshold.Value = options.Threshold;
@@ -135,6 +137,7 @@ public sealed partial class CenteringPage : Page
             string size = rule.Maximize ? "最大化" : $"{rule.Width} × {rule.Height}";
             details = string.IsNullOrEmpty(app.Note) ? size : $"{size} · {app.Note}";
             var toggle = new ToggleSwitch { IsOn = rule.Enabled, OnContent = "开", OffContent = "关" };
+            toggle.Loaded += StateSwitch.AlignLeft;
             toggle.Toggled += (_, _) =>
             {
                 _settings.Rules[_settings.Rules.IndexOf(rule)] = rule with { Enabled = toggle.IsOn };

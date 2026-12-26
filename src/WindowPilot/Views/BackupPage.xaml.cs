@@ -123,10 +123,9 @@ public sealed partial class BackupPage : Page
         bool accepted = await Dialog("恢复设置", content, "确认恢复").ShowAsync() == ContentDialogResult.Primary;
         if (accepted)
         {
-            bool oldAdmin = _settings.Administrator;
             await _settings.RestoreAsync(next, mode.SelectedIndex == 1, machine.IsChecked == true, _hotkeys);
             _refresh();
-            Report(oldAdmin == _settings.Administrator ? "设置已恢复。" : "设置已恢复，请重启以应用权限更改。");
+            Report("设置已恢复。");
         }
         return accepted;
     }

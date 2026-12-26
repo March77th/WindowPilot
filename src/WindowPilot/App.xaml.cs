@@ -28,9 +28,25 @@ public partial class App : Application
         InitializeComponent();
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        if (LoginTask.HandleCommand(Environment.GetCommandLineArgs()))
+        var command = Environment.GetCommandLineArgs();
+        if (command is [_, "--install-startup"])
+        {
+            // 安装完成页仅注册任务，首次交互启动时再创建配置。
+            try
+            {
+                _preferences.Load();
+                await LoginTask.ChangeAsync(true, _preferences.Administrator);
+            }
+            catch (Exception ex) when (LoginTask.IsTaskError(ex))
+            {
+                Environment.ExitCode = 1;
+            }
+            Exit();
+            return;
+        }
+        if (LoginTask.HandleCommand(command))
         {
             Exit();
             return;
@@ -38,8 +54,21 @@ public partial class App : Application
 
         // Local 命名空间限定登录会话，SID 区分同一会话中的不同用户。
         // 仅请求 SYNCHRONIZE，避免普通实例申请修改提升实例的互斥体。
-        _instance = Shell.CreateMutexEx(0, $@"Local\{_instanceName}", 0, 0x00100000);
-        int error = Marshal.GetLastPInvokeError();
+        using var ready = LoginTask.AnnounceRestart(command);
+        if (command is [_, "--restart", ..] && ready == null)
+        {
+            Exit();
+            return;
+        }
+        int error;
+        for (int attempt = 0; ; attempt++)
+        {
+            _instance = Shell.CreateMutexEx(0, $@"Local\{_instanceName}", 0, 0x00100000);
+            error = Marshal.GetLastPInvokeError();
+            if (ready == null || error != 183 || attempt == 150) break;
+            _instance.Dispose();
+            await Task.Delay(100);
+        }
         if (_instance.IsInvalid)
         {
             throw new Win32Exception(error);
@@ -83,6 +112,7 @@ public partial class App : Application
             if (!redirected)
             {
                 StartResident();
+                if (ready != null) ShowSettings();
             }
         }
         else
@@ -207,6 +237,12 @@ public partial class App : Application
                 _tray!.Notify("当前窗口不可用，请选择其他应用窗口。");
             }
         }
+    }
+
+    internal async Task RestartAsync()
+    {
+        await LoginTask.StartReplacementAsync(_preferences.Administrator);
+        Quit();
     }
 
     private void Quit()
