@@ -82,7 +82,7 @@ end;
 procedure FinishInstall(Startup, Launch: Boolean);
 var
   Locator, Wmi: Variant;
-  Sid, Dir, Exe: String;
+  Sid, Dir, Exe, CheckDir: String;
   Mode, Code: Integer;
   SameAccount, UseSetup, Started: Boolean;
 begin
@@ -93,12 +93,17 @@ begin
   Dir := ExpandConstant('{app}');
   Exe := Dir + '\WindowPilot.exe';
 
-  // 10/11 表示目录受保护且偏好管理员/普通权限，12 表示仅走原用户路径。
-  if not ExecAsOriginalUser(Exe, '--install-check ' + Sid, Dir, SW_HIDE, ewWaitUntilTerminated, Mode)
-     or ((Mode <> 10) and (Mode <> 11) and (Mode <> 12)) then
-    RaiseException('无法核对登录账户或启动 WindowPilot。');
-  UseSetup := SameAccount and (Mode <> 12) and
-    (CompareText(Dir, ExpandConstant('{autopf}\WindowPilot')) = 0);
+  // 用安装包内的副本检查目标目录，检查通过前不以安装器权限执行目标文件。
+  Mode := 12;
+  if SameAccount then begin
+    ExtractTemporaryFiles('{app}\*');
+    CheckDir := ExpandConstant('{tmp}\') + '{app}';
+    if not Exec(CheckDir + '\WindowPilot.exe', '--install-check ' + Sid + ' "' + Dir + '"',
+      CheckDir, SW_HIDE, ewWaitUntilTerminated, Mode) or
+      ((Mode <> 10) and (Mode <> 11) and (Mode <> 12)) then
+      RaiseException('无法核对登录账户或启动 WindowPilot。');
+  end;
+  UseSetup := Mode <> 12;
 
   if Startup then begin
     if UseSetup then

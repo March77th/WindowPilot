@@ -129,18 +129,20 @@ internal static class LoginTask
         }
     }
 
-    public static void EnsureProtected()
+    private static void EnsureProtected() => EnsureProtected(AppContext.BaseDirectory);
+
+    public static void EnsureProtected(string directory)
     {
         if (!CanElevate())
         {
             throw new InvalidOperationException("当前账户没有管理员权限。");
         }
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        CheckTree(folder);
+        var folder = new DirectoryInfo(directory);
         for (var parent = folder.Parent; parent != null; parent = parent.Parent)
         {
             CheckAccess(parent, true);
         }
+        CheckTree(folder);
     }
 
     private static dynamic Connect()

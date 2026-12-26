@@ -35,7 +35,8 @@ public partial class App : Application
         bool installLaunch = false;
         if (command is [_, "--install-check" or "--install-startup" or "--install-launch", ..])
         {
-            if (command.Length != 3 || command[2] != WindowsIdentity.GetCurrent().User!.Value)
+            int expectedLength = command[1] == "--install-check" ? 4 : 3;
+            if (command.Length != expectedLength || command[2] != WindowsIdentity.GetCurrent().User!.Value)
             {
                 Environment.ExitCode = 1;
             }
@@ -47,7 +48,7 @@ public partial class App : Application
                     if (command[1] == "--install-check")
                     {
                         // 与安装脚本约定：10 管理员，11 普通权限，12 仅使用原账户。
-                        LoginTask.EnsureProtected();
+                        LoginTask.EnsureProtected(command[3]);
                         Environment.ExitCode = _preferences.Administrator ? 10 : 11;
                     }
                     else if (command[1] == "--install-startup")
