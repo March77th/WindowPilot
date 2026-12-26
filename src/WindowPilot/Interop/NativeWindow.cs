@@ -59,7 +59,7 @@ internal static class NativeWindow
     internal static extern int GetWindowTextLength(nint hwnd);
     [DllImport("kernel32.dll")]
     internal static extern SafeProcessHandle OpenProcess(uint access, bool inherit, uint pid);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     internal static extern bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, StringBuilder text, ref int size);
     [DllImport("user32.dll")]
     internal static extern bool GetWindowRect(nint hwnd, out Rect rect);

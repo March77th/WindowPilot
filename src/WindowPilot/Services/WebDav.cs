@@ -10,7 +10,7 @@ internal sealed class WebDav
 {
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
-        Timeout = TimeSpan.FromSeconds(30)
+        Timeout = TimeSpan.FromSeconds(60)
     };
     private readonly AuthenticationHeaderValue _authorization;
     private readonly Uri _directory;

@@ -20,11 +20,17 @@ internal static class LoginTask
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern SafeWaitHandle OpenEvent(uint access, bool inherit, string name);
 
-    public static async Task StartReplacementAsync(bool admin, bool restoreStartup = false)
+    public static async Task StartReplacementAsync(bool admin)
     {
         string id = Guid.NewGuid().ToString("N");
-        string args = $"--restart {Sid} {admin} {id}" + (restoreStartup ? " --restore-startup" : "");
-        if (admin)
+        string args = $"--restart {Sid} {admin} {id}";
+        if (admin == Elevated)
+        {
+            // 重置沿用当前进程权限，不触发权限切换。
+            using var process = Process.Start(Exe, args);
+            await WaitForReplacementAsync(id, process);
+        }
+        else if (admin)
         {
             EnsureProtected();
             using var process = Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true, Verb = "runas", Arguments = args });
@@ -56,23 +62,18 @@ internal static class LoginTask
             if (!signal.IsInvalid) return;
             if (process?.HasExited == true)
             {
-                throw new InvalidOperationException(process.ExitCode == 2
-                    ? "无法恢复管理员自启任务，请检查任务归属和账户权限。"
-                    : "管理员实例未能启动，请确认使用当前账户授权。");
+                throw new InvalidOperationException("新实例未能启动，当前实例继续运行。");
             }
         }
         throw new InvalidOperationException("未能以所选权限重新启动，当前实例继续运行。");
     }
 
-    public static async Task<EventWaitHandle?> AnnounceRestartAsync(string[] args)
+    public static EventWaitHandle? AnnounceRestart(string[] args)
     {
         EventWaitHandle? ready = null;
-        bool restoreStartup = args is [_, "--restart", _, _, _, "--restore-startup"] && Elevated;
-        if ((args.Length == 5 || restoreStartup) && args[1] == "--restart" && args[2] == Sid && args[3] == Elevated.ToString()
+        if (args.Length == 5 && args[1] == "--restart" && args[2] == Sid && args[3] == Elevated.ToString()
             && Guid.TryParseExact(args[4], "N", out _))
         {
-            // 由接替进程注册自启，避免重置时重复请求管理员授权。
-            if (restoreStartup) await ChangeAsync(true, true);
             ready = new EventWaitHandle(true, EventResetMode.ManualReset, $@"Local\WindowPilot-{args[4]}");
         }
         return ready;

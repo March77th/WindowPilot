@@ -23,9 +23,9 @@ internal sealed partial class Preferences
 
     public void ClearLocalData()
     {
-        File.Delete(_path + ".tmp");
+        var defaults = new Preferences { AutoStart = AutoStart, Administrator = Administrator };
         CredentialStore.Delete();
-        File.Delete(_path);
+        if (!defaults.Save()) throw new IOException(defaults.Error);
         // 退出时各视图仍会调用 Save，不能写回旧配置。
         _readOnly = true;
     }

@@ -81,10 +81,16 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
     internal static string? ProcessPath(uint process)
     {
         using var handle = OpenProcess(0x1000, false, process);
-        var path = new StringBuilder(1024);
-        int length = path.Capacity;
-        return !handle.IsInvalid && QueryFullProcessImageName(handle, 0, path, ref length)
-            ? path.ToString() : null;
+        const int ErrorInsufficientBuffer = 122;
+        var path = new StringBuilder(260);
+        while (!handle.IsInvalid)
+        {
+            int length = path.Capacity;
+            if (QueryFullProcessImageName(handle, 0, path, ref length)) return path.ToString();
+            if (Marshal.GetLastPInvokeError() != ErrorInsufficientBuffer) break;
+            path.Capacity *= 2;
+        }
+        return null;
     }
 
     public async Task ApplyAsync(nint hwnd, uint process, CancellationToken token)
