@@ -262,7 +262,7 @@ public partial class App : Application
             var hwnd = NativeWindow.GetForegroundWindow();
             _panelTarget = hwnd;
             var target = await Task.Run(() => WindowCatalog.ReadAsync(hwnd));
-            if (_panelTarget == hwnd && target is { Exists: true } && WindowController.IsApplication(hwnd))
+            if (_panelTarget == hwnd && target is { Exists: true } && WindowController.IsApplication(hwnd, manual: true))
             {
                 _panel ??= CreateHost("快捷尺寸面板");
                 var view = new QuickPanel(_panel, _preferences, target, () => ReleaseView(_panel));

@@ -65,13 +65,14 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
             && !IsIconic(hwnd) && !IsHungAppWindow(hwnd);
     }
 
-    internal static bool IsApplication(nint hwnd)
+    internal static bool IsApplication(nint hwnd, bool manual = false)
     {
         int style = GetWindowLongW(hwnd, -20);
-        // 排除工具窗、无激活浮层、从属窗口和被系统隐藏的窗口。
+        // 手动操作允许活动工具窗和从属对话框，自动布局仍只处理独立应用窗口。
         DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int));
-        return (style & 0x08000080) == 0 && cloaked == 0 && GetAncestor(hwnd, 2) == hwnd
-            && (GetWindow(hwnd, 4) == 0 || (style & 0x40000) != 0) && GetWindowTextLength(hwnd) > 0;
+        return (style & 0x08000000) == 0 && cloaked == 0 && GetAncestor(hwnd, 2) == hwnd
+            && (manual || ((style & 0x80) == 0 && (GetWindow(hwnd, 4) == 0 || (style & 0x40000) != 0)))
+            && WindowCatalog.ClassName(hwnd) is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "#32768" or "tooltips_class32");
     }
 
     private static bool FullScreen(Frame frame, MonitorInfo monitor) =>
@@ -129,7 +130,7 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
         Shell.GetWindowThreadProcessId(hwnd, out var process);
         var frame = Measure(hwnd);
         var monitor = MonitorAt(frame.Center);
-        bool allowed = hwnd != 0 && !IsZoomed(hwnd) && !FullScreen(frame, monitor) && IsApplication(hwnd);
+        bool allowed = hwnd != 0 && !IsZoomed(hwnd) && !FullScreen(frame, monitor) && IsApplication(hwnd, manual: true);
         return Task.Run(() => allowed && Place(hwnd, process, monitor, true, null, CancellationToken.None));
     }
 

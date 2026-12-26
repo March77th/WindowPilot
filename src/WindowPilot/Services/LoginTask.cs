@@ -119,16 +119,6 @@ internal static class LoginTask
         }
     }
 
-    private static void CheckTree(DirectoryInfo directory)
-    {
-        CheckAccess(directory, false);
-        foreach (var item in directory.EnumerateFileSystemInfos())
-        {
-            if (item is DirectoryInfo child) CheckTree(child);
-            else CheckAccess(item, false);
-        }
-    }
-
     private static void EnsureProtected() => EnsureProtected(AppContext.BaseDirectory);
 
     public static void EnsureProtected(string directory)
@@ -142,7 +132,24 @@ internal static class LoginTask
         {
             CheckAccess(parent, true);
         }
-        CheckTree(folder);
+        // 发布依赖平铺在程序目录；无关文档和数据子目录不参与提权判断。
+        CheckAccess(folder, false);
+        foreach (var file in folder.EnumerateFiles())
+        {
+            if (file.Extension.ToLowerInvariant() is ".dll" or ".pri" or ".manifest" or ".config" ||
+                file.Name.Equals("WindowPilot.exe", StringComparison.OrdinalIgnoreCase) ||
+                file.Name.ToLowerInvariant() is "windowpilot.deps.json" or "windowpilot.runtimeconfig.json" or "windowpilot.runtimeconfig.dev.json")
+            {
+                CheckAccess(file, false);
+            }
+        }
+        var assets = new DirectoryInfo(Path.Combine(directory, "Assets"));
+        if (assets.Exists)
+        {
+            CheckAccess(assets, false);
+            var icon = new FileInfo(Path.Combine(assets.FullName, "AppIcon.ico"));
+            if (icon.Exists) CheckAccess(icon, false);
+        }
     }
 
     private static dynamic Connect()
@@ -152,7 +159,7 @@ internal static class LoginTask
         return service;
     }
 
-    // 只允许维护当前用户、当前程序的登录任务。
+    // 迁移安装位置时旧文件可能已不存在，按任务归属和动作识别。
     private static dynamic? Find(dynamic root)
     {
         dynamic? task = null;
@@ -167,20 +174,27 @@ internal static class LoginTask
         if (task != null)
         {
             dynamic definition = task.Definition;
-            if (definition.Actions.Count != 1 || definition.Actions[1].Type != 0 ||
-                !string.Equals((string)definition.Actions[1].Path, Exe, StringComparison.OrdinalIgnoreCase)
-                || definition.RegistrationInfo.Author != $"WindowPilot/{Sid}")
+            string? user = definition.Principal.UserId;
+            // 任务计划程序可能把 SID 读回为本地用户名。
+            if (definition.RegistrationInfo.Author != $"WindowPilot/{Sid}" || string.IsNullOrEmpty(user) ||
+                (user != Sid && new NTAccount(user).Translate(typeof(SecurityIdentifier)).Value != Sid) ||
+                definition.Actions.Count != 1 || definition.Actions[1].Type != 0 ||
+                !string.Equals(Path.GetFileName((string)definition.Actions[1].Path), Path.GetFileName(Exe), StringComparison.OrdinalIgnoreCase) ||
+                !string.IsNullOrEmpty((string)definition.Actions[1].Arguments))
             {
-                throw new InvalidOperationException("同名任务指向其他安装位置或不属于当前用户，未更改该任务。");
+                throw new InvalidOperationException("同名任务不属于当前用户的 WindowPilot，未更改该任务。");
             }
         }
         return task;
     }
 
-    public static (bool Enabled, bool Admin) Read(bool includeDisabled = false)
+    public static (bool Enabled, bool Admin, bool CurrentPath) Read(bool includeDisabled = false)
     {
         dynamic? task = Find(Connect().GetFolder(@"\"));
-        return task is not null && (includeDisabled || (bool)task.Enabled) ? (true, (int)task.Definition.Principal.RunLevel == 1) : (false, false);
+        return task is not null && (includeDisabled || (bool)task.Enabled)
+            ? (true, (int)task.Definition.Principal.RunLevel == 1,
+                string.Equals((string)task.Definition.Actions[1].Path, Exe, StringComparison.OrdinalIgnoreCase))
+            : (false, false, false);
     }
 
     private static void Write(bool enable, bool admin)
@@ -247,7 +261,7 @@ internal static class LoginTask
     }
 
     public static bool IsTaskError(Exception ex) => ex is COMException or UnauthorizedAccessException or
-        IOException or Win32Exception or InvalidOperationException or System.Security.SecurityException;
+        IOException or Win32Exception or InvalidOperationException or System.Security.SecurityException or IdentityNotMappedException;
 
     public static void StartElevated()
     {
@@ -258,8 +272,7 @@ internal static class LoginTask
     public static async Task ChangeAsync(bool enabled, bool admin)
     {
         var previous = await Task.Run(() => Read(includeDisabled: !enabled));
-        if (admin) await Task.Run(EnsureProtected);
-        if (enabled != previous.Enabled || (enabled && admin != previous.Admin))
+        if (enabled != previous.Enabled || (enabled && (admin != previous.Admin || !previous.CurrentPath)))
         {
             if (!Elevated && (previous.Admin || (enabled && admin)))
             {
@@ -276,7 +289,7 @@ internal static class LoginTask
                 await Task.Run(() => Write(enabled, admin));
             }
             var actual = await Task.Run(() => Read(includeDisabled: !enabled));
-            if (actual.Enabled != enabled || (enabled && actual.Admin != admin))
+            if (actual.Enabled != enabled || (enabled && (actual.Admin != admin || !actual.CurrentPath)))
             {
                 throw new InvalidOperationException("登录任务实际状态与请求不一致。");
             }

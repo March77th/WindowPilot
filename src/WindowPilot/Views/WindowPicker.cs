@@ -62,7 +62,7 @@ internal static class WindowPicker
             {
                 var item = new ListViewItem
                 {
-                    Content = Identity(target.Match, $"{target.Title}\n{target.Match.Process}"),
+                    Content = Identity(target.Match, $"{(string.IsNullOrWhiteSpace(target.Title) ? "无标题" : target.Title)}\n{target.Match.Process}"),
                     HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = target
                 };
                 item.DoubleTapped += (_, _) =>

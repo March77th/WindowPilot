@@ -73,11 +73,6 @@ internal sealed class WindowMonitor : IDisposable
     {
         // 让初始布局完成，耗时的跨进程操作不阻塞托盘消息循环。
         await Task.Delay(180);
-        // 部分应用先显示空白窗口再设置标题。只等首次标题，不重试移动。
-        for (int i = 0; i < 10 && !lifetime.IsCancellationRequested && GetWindowTextLength(hwnd) == 0; i++)
-        {
-            await Task.Delay(200);
-        }
         if (!lifetime.IsCancellationRequested)
         {
             await _controller.ApplyAsync(hwnd, process, lifetime.Token);
