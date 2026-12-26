@@ -139,7 +139,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
             {
                 XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
                 Title = "重置所有用户数据？",
-                Content = "将清除当前用户的所有本机设置、窗口规则、尺寸预设、快捷键和 WebDAV 连接及凭据，并移除开机自启任务。\n\n已导出的文件和云端备份会保留。重置后 WindowPilot 将退出，下次启动时恢复默认设置。此操作无法撤销。",
+                Content = "将清除当前用户的本机设置、窗口规则、尺寸预设、快捷键和 WebDAV 连接及凭据。已导出的文件和云端备份会保留。\n\n重置后将开启开机自启和管理员运行，自动重启 WindowPilot 并打开常规设置。此操作无法撤销。",
                 PrimaryButtonText = "确认重置", CloseButtonText = "取消",
                 DefaultButton = ContentDialogButton.Close
             };

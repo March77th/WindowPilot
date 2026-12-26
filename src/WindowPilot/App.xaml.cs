@@ -55,7 +55,18 @@ public partial class App : Application
 
         // Local 命名空间限定登录会话，SID 区分同一会话中的不同用户。
         // 仅请求 SYNCHRONIZE，避免普通实例申请修改提升实例的互斥体。
-        using var ready = LoginTask.AnnounceRestart(command);
+        EventWaitHandle? restart;
+        try
+        {
+            restart = await LoginTask.AnnounceRestartAsync(command);
+        }
+        catch (Exception ex) when (LoginTask.IsTaskError(ex))
+        {
+            Environment.ExitCode = 2;
+            Exit();
+            return;
+        }
+        using var ready = restart;
         if (command is [_, "--restart", ..] && ready == null)
         {
             Exit();
@@ -111,7 +122,7 @@ public partial class App : Application
             if (!redirected)
             {
                 StartResident();
-                if (ready != null) ShowSettings();
+                if (ready != null && _settings == null) ShowSettings();
             }
         }
         else
@@ -247,8 +258,8 @@ public partial class App : Application
         _resetting = true;
         try
         {
-            await LoginTask.ChangeAsync(false, false);
-            _preferences.AutoStart = false;
+            await LoginTask.StartReplacementAsync(admin: true, restoreStartup: true);
+            _preferences.AutoStart = true;
             _preferences.ClearLocalData();
         }
         finally
