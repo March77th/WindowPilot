@@ -3,6 +3,7 @@
 [Setup]
 AppId=WindowPilot
 AppName=WindowPilot
+UninstallDisplayName=WindowPilot
 AppVersion={#ProductVersion}
 VersionInfoVersion={#ProductVersion}
 PrivilegesRequired=admin
