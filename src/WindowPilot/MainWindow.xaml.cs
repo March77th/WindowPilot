@@ -162,7 +162,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
                 _preferences.Page = (string)item.Tag;
                 // 页面位置与窗口尺寸一起在关闭时保存。
             }
-            sender.Header = item.Content;
+            PageTitle.Text = (string)item.Content;
             PageHost.Content = _preferences.Page switch
             {
                 "General" => new GeneralPage(_preferences, UpdateWarning),

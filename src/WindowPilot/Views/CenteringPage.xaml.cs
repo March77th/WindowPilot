@@ -185,7 +185,7 @@ public sealed partial class CenteringPage : Page
         content.Children.Add(note);
         var size = target?.Size ?? default;
         var fields = new SizeFields(rule?.Width ?? size.Width, rule?.Height ?? size.Height);
-        var maximize = new CheckBox { Content = "打开时最大化", IsChecked = rule?.Maximize == true };
+        var maximize = new CheckBox { Content = "最大化窗口", IsChecked = rule?.Maximize == true };
         if (_rules)
         {
             content.Children.Add(maximize);
@@ -200,6 +200,10 @@ public sealed partial class CenteringPage : Page
             Title = _rules ? "窗口尺寸规则" : "名单备注", Content = content,
             XamlRoot = XamlRoot, RequestedTheme = ActualTheme, PrimaryButtonText = "保存", CloseButtonText = "取消"
         };
+        if (_rules)
+        {
+            dialog.Resources["ContentDialogMinWidth"] = 380d;
+        }
         dialog.PrimaryButtonClick += (_, args) =>
         {
             // 覆盖导入可能包含相同条目，编辑时定位原对象。

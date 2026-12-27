@@ -6,6 +6,12 @@
         <NavigationView x:Name="Navigation" PaneDisplayMode="Auto" ExpandedModeThresholdWidth="800"
                         OpenPaneLength="224" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
                         IsTitleBarAutoPaddingEnabled="False" SelectionChanged="OnSelectionChanged" ItemInvoked="OnItemInvoked">
+            <NavigationView.Resources>
+                <Thickness x:Key="NavigationViewHeaderMargin">28,44,28,0</Thickness>
+            </NavigationView.Resources>
+            <NavigationView.Header>
+                <TextBlock x:Name="PageTitle" MaxWidth="1000" Style="{StaticResource TitleTextBlockStyle}" />
+            </NavigationView.Header>
             <NavigationView.MenuItems>
                 <NavigationViewItem Content="常规设置" Tag="General" Icon="Setting" />
                 <NavigationViewItemHeader Content="窗口管理" />
@@ -29,10 +35,12 @@
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
             <ScrollViewer x:Name="Scroller">
-                <StackPanel Margin="28,4,28,32" Spacing="12" MaxWidth="1000">
-                    <InfoBar x:Name="Warning" Severity="Warning" IsClosable="False" />
-                    <ContentControl x:Name="PageHost" HorizontalContentAlignment="Stretch" />
-                </StackPanel>
+                <Grid Margin="28,4,28,32">
+                    <StackPanel Spacing="12" MaxWidth="1000">
+                        <InfoBar x:Name="Warning" Severity="Warning" IsClosable="False" />
+                        <ContentControl x:Name="PageHost" HorizontalContentAlignment="Stretch" />
+                    </StackPanel>
+                </Grid>
             </ScrollViewer>
         </NavigationView>
     </Grid>
