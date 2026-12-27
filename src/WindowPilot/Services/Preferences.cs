@@ -10,7 +10,7 @@ internal sealed record Preset(int Width, int Height)
     public override string ToString() => $"{Width} × {Height}";
 }
 
-internal record WindowBounds(int X, int Y, int Width, int Height);
+internal record WindowBounds(int X, int Y, double WidthDip, double HeightDip);
 
 internal sealed partial class Preferences
 {
@@ -158,8 +158,10 @@ internal sealed partial class Preferences
             throw new JsonException();
         }
 
-        Bounds = data["ui"]?["bounds"]?.Deserialize<WindowBounds>(Json);
-        if (Bounds is { Width: <= 0 } or { Height: <= 0 })
+        // 旧版 bounds 没有保存 DPI，无法还原逻辑尺寸。
+        var bounds = data["ui"]?["bounds"];
+        Bounds = bounds?["widthDip"] == null ? null : bounds.Deserialize<WindowBounds>(Json);
+        if (Bounds is { WidthDip: <= 0 } or { HeightDip: <= 0 })
         {
             throw new JsonException();
         }

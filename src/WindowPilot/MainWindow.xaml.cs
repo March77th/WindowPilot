@@ -57,11 +57,13 @@ public sealed partial class MainWindow : UserControl, IDisposable
     {
         var saved = _preferences.Bounds;
         var screen = saved == null ? DisplayArea.Primary :
-            DisplayArea.GetFromRect(new RectInt32(saved.X, saved.Y, saved.Width, saved.Height), DisplayAreaFallback.Nearest);
+            DisplayArea.GetFromPoint(new PointInt32(saved.X, saved.Y), DisplayAreaFallback.Nearest);
         var area = screen.WorkArea;
-        double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
-        int width = Math.Min(saved?.Width ?? (int)(980 * scale), area.Width);
-        int height = Math.Min(saved?.Height ?? (int)(680 * scale), area.Height);
+        // 宿主可能仍在另一块屏幕上，按目标屏的有效 DPI 恢复外框尺寸。
+        Shell.GetDpiForMonitor(Microsoft.UI.Win32Interop.GetMonitorFromDisplayId(screen.DisplayId), 0, out uint dpi, out _);
+        double scale = dpi / 96d;
+        int width = (int)Math.Min(Math.Round((saved?.WidthDip ?? 1200) * scale), area.Width);
+        int height = (int)Math.Min(Math.Round((saved?.HeightDip ?? 800) * scale), area.Height);
         int x = saved?.X ?? area.X + (area.Width - width) / 2;
         int y = saved?.Y ?? area.Y + (area.Height - height) / 2;
         _host.AppWindow.MoveAndResize(new RectInt32(Math.Clamp(x, area.X, area.X + area.Width - width),
@@ -73,7 +75,8 @@ public sealed partial class MainWindow : UserControl, IDisposable
         if ((args.DidPositionChange || args.DidSizeChange) &&
             sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
         {
-            _preferences.Bounds = new(sender.Position.X, sender.Position.Y, sender.Size.Width, sender.Size.Height);
+            double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
+            _preferences.Bounds = new(sender.Position.X, sender.Position.Y, sender.Size.Width / scale, sender.Size.Height / scale);
         }
     }
 

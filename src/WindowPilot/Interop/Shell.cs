@@ -39,6 +39,8 @@ internal static class Shell
     internal static extern nint ExtractIcon(nint instance, string path, int index);
     [DllImport("user32.dll")]
     internal static extern uint GetDpiForWindow(nint hwnd);
+    [DllImport("shcore.dll", PreserveSig = false)]
+    internal static extern void GetDpiForMonitor(nint monitor, int type, out uint dpiX, out uint dpiY);
     [DllImport("user32.dll")]
     internal static extern bool DestroyIcon(nint icon);
     [DllImport("comctl32.dll")]

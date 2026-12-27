@@ -61,14 +61,33 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         _host.AppWindow.IsShownInSwitchers = false;
         var work = WindowController.WorkArea(_target.Handle);
         _host.AppWindow.Move(new PointInt32(work.X, work.Y));
-        double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
-        int width = Math.Min(work.Width, (int)(430 * scale));
-        int height = Math.Min(work.Height, (int)((322 + 40 * Math.Min(_settings.Presets.Count, 6)) * scale));
-        _host.AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2,
-            work.Y + (work.Height - height) / 2, width, height));
+        PanelContent.Loaded += SizeToContent;
         _host.Activate();
         _fields.WidthBox.Focus(FocusState.Programmatic);
         _fields.WidthBox.SelectAll();
+    }
+
+    private void SizeToContent(object sender, RoutedEventArgs args)
+    {
+        var work = WindowController.WorkArea(_target.Handle);
+        double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
+        int width = Math.Min(work.Width, (int)(430 * scale));
+        // 按内容实测高度加上标题栏和边框，避免固定估算值留下底部空白。
+        var window = _host.AppWindow;
+        int frameWidth = window.Size.Width - window.ClientSize.Width;
+        int frameHeight = window.Size.Height - window.ClientSize.Height;
+        PanelContent.Measure(new Windows.Foundation.Size((width - frameWidth) / scale, double.PositiveInfinity));
+        double contentHeight = PanelContent.DesiredSize.Height;
+        const int maxPresetRows = 5;
+        int rows = Presets.RowDefinitions.Count;
+        if (rows > maxPresetRows)
+        {
+            double rowHeight = (Presets.DesiredSize.Height + Presets.RowSpacing) / rows;
+            contentHeight -= (rows - maxPresetRows) * rowHeight;
+        }
+        int height = Math.Min(work.Height, frameHeight + (int)Math.Ceiling(contentHeight * scale));
+        _host.AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2,
+            work.Y + (work.Height - height) / 2, width, height));
     }
 
     private void UpdateListLabel() => AddToList.Content = _settings.Centering.UseWhitelist ? "加入白名单" : "加入黑名单";
@@ -76,9 +95,23 @@ public sealed partial class QuickPanel : UserControl, IDisposable
     private void RenderPresets()
     {
         Presets.Children.Clear();
+        Presets.RowDefinitions.Clear();
+        PresetSection.Visibility = _settings.Presets.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         foreach (var preset in _settings.Presets)
         {
-            var button = new Button { Content = preset.ToString(), HorizontalAlignment = HorizontalAlignment.Stretch };
+            int column = Presets.Children.Count % Presets.ColumnDefinitions.Count;
+            if (column == 0)
+            {
+                Presets.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
+            var button = new Button
+            {
+                Content = preset.ToString(),
+                Padding = new Thickness(4, 5, 4, 6),
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            Grid.SetRow(button, Presets.RowDefinitions.Count - 1);
+            Grid.SetColumn(button, column);
             button.Click += async (_, _) => await ApplyAsync(preset);
             Presets.Children.Add(button);
         }
