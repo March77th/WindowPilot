@@ -29,6 +29,7 @@ Name: "zhcn"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"
+Name: "startup"; Description: "开机自启"
 
 [Files]
 Source: "{#SourceRoot}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
@@ -46,12 +47,6 @@ Name: "{commondesktop}\WindowPilot"; Filename: "{app}\WindowPilot.exe"; WorkingD
 Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Description: "立即启动 WindowPilot"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [Code]
-procedure CurPageChanged(CurPageID: Integer);
-begin
-  if (CurPageID = wpFinished) and WizardForm.RunList.Visible then
-    WizardForm.RunList.AddCheckBox('开机自启', '', 0, True, True, False, True, nil);
-end;
-
 function GetShellWindow: HWND;
   external 'GetShellWindow@user32.dll stdcall';
 function GetWindowThreadProcessId(Window: HWND; var ProcessID: Cardinal): Cardinal;
@@ -123,15 +118,14 @@ begin
   Result := True;
   if (CurPageID = wpFinished) and not WizardSilent and WizardForm.RunList.Visible then begin
     Launch := WizardForm.RunList.Checked[0];
-    Startup := WizardForm.RunList.Checked[1];
-    WizardForm.RunList.Items.Delete(1);
+    Startup := WizardIsTaskSelected('startup');
     // 两项均在核对账户后执行，避免 [Run] 再次启动。
     WizardForm.RunList.Checked[0] := False;
     if Startup or Launch then begin
       try
         FinishInstall(Startup, Launch);
       except
-        MsgBox('安装已完成，未能执行完成页选项。' + GetExceptionMessage, mbError, MB_OK);
+        MsgBox('安装已完成，未能执行所选的自启或启动操作。' + GetExceptionMessage, mbError, MB_OK);
       end;
     end;
   end;
