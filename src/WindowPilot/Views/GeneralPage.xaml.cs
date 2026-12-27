@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WindowPilot.Services;
 
@@ -6,42 +5,22 @@ namespace WindowPilot.Views;
 
 public sealed partial class GeneralPage : Page
 {
-    private readonly Preferences _settings;
-    private readonly Action _refresh;
-    private readonly Action<bool> _setNavigationBusy;
-
-    internal GeneralPage(Preferences settings, Action refresh, Action<bool> setNavigationBusy)
+    internal GeneralPage(Preferences settings, Action refresh)
     {
         InitializeComponent();
-        _settings = settings;
-        _refresh = refresh;
-        _setNavigationBusy = setNavigationBusy;
         Startup.Loaded += StateSwitch.AlignLeft;
         Startup.IsOn = settings.AutoStart;
-        Startup.Toggled += OnLoginChanged;
-    }
-
-    private async void OnLoginChanged(object sender, RoutedEventArgs args)
-    {
-        if (Startup.IsEnabled)
+        Startup.Toggled += (_, _) =>
         {
-            _settings.PendingOperations++;
-            _setNavigationBusy(true);
-            Startup.IsEnabled = false;
-            try
+            // 失败回填开关时不再次操作登录任务。
+            if (Startup.IsOn != settings.AutoStart)
             {
-                string? error = await _settings.ChangeLoginAsync(Startup.IsOn);
-                Startup.IsOn = _settings.AutoStart;
+                string? error = settings.ChangeLogin(Startup.IsOn);
+                Startup.IsOn = settings.AutoStart;
                 Status.Message = error ?? "";
                 Status.IsOpen = error != null;
-                _refresh();
+                refresh();
             }
-            finally
-            {
-                Startup.IsEnabled = true;
-                _setNavigationBusy(false);
-                _settings.PendingOperations--;
-            }
-        }
+        };
     }
 }

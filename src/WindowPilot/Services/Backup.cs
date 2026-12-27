@@ -9,10 +9,6 @@ internal sealed partial class Preferences
 {
     public async Task ExportFileAsync(string path)
     {
-        if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(_path), StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("请将备份保存到当前配置文件以外的位置。");
-        }
         string temp = path + $".{Guid.NewGuid():N}.tmp";
         try
         {
@@ -104,7 +100,7 @@ internal sealed partial class Preferences
         Display = source.Display;
     }
 
-    public async Task RestoreAsync(Preferences next, bool replace, bool machine, Hotkeys keys)
+    public void Restore(Preferences next, bool replace, bool machine, Hotkeys keys)
     {
         var previous = (Preferences)MemberwiseClone();
         if (!replace)
@@ -116,7 +112,7 @@ internal sealed partial class Preferences
         }
         if (!machine) next.Display = Display;
         bool changeLogin = machine && next.AutoStart != AutoStart;
-        if (changeLogin && await ChangeLoginAsync(next.AutoStart) is string error)
+        if (changeLogin && ChangeLogin(next.AutoStart) is string error)
         {
             throw new InvalidOperationException(error);
         }
@@ -133,7 +129,7 @@ internal sealed partial class Preferences
             string message = Error!;
             if (changeLogin)
             {
-                await LoginTask.ChangeAsync(previous.AutoStart);
+                LoginTask.Change(previous.AutoStart);
                 AutoStart = previous.AutoStart;
                 Save();
             }

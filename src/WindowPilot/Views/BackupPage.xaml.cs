@@ -98,6 +98,7 @@ public sealed partial class BackupPage : Page
 
     private void SetBusy(bool busy)
     {
+        _settings.BackupBusy = busy;
         _setNavigationBusy(busy);
         ImportButton.IsEnabled = ExportButton.IsEnabled = ConfigureButton.IsEnabled = !busy;
         foreach (Button button in Transfers.Children) button.IsEnabled = !busy;
@@ -105,9 +106,8 @@ public sealed partial class BackupPage : Page
 
     private async Task RunAsync(Func<Task> operation)
     {
-        if (_settings.PendingOperations == 0)
+        if (!_settings.BackupBusy)
         {
-            _settings.PendingOperations++;
             SetBusy(true);
             Status.IsOpen = false;
             try
@@ -120,7 +120,6 @@ public sealed partial class BackupPage : Page
             }
             finally
             {
-                _settings.PendingOperations--;
                 SetBusy(false);
             }
         }
@@ -135,7 +134,7 @@ public sealed partial class BackupPage : Page
 
     private async void Export(object sender, RoutedEventArgs args) => await RunAsync(async () =>
     {
-        var picker = new FileSavePicker(_window) { SuggestedFileName = "settings" };
+        var picker = new FileSavePicker(_window) { SuggestedFileName = "WindowPilot_Backup", DefaultFileExtension = ".json" };
         picker.FileTypeChoices.Add("JSON 文件", new List<string> { ".json" });
         var file = await picker.PickSaveFileAsync();
         if (file != null)
@@ -179,7 +178,7 @@ public sealed partial class BackupPage : Page
         bool accepted = await Dialog("恢复设置", content, "确认恢复").ShowAsync() == ContentDialogResult.Primary;
         if (accepted)
         {
-            await _settings.RestoreAsync(next, mode.SelectedIndex == 1, machine.IsChecked == true, _hotkeys);
+            _settings.Restore(next, mode.SelectedIndex == 1, machine.IsChecked == true, _hotkeys);
             _refresh();
             if (_hotkeys.Warning is string warning) Report($"设置已恢复。{warning}", InfoBarSeverity.Warning);
             else Report("设置已恢复。");

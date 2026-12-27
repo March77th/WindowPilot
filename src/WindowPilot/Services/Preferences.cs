@@ -20,7 +20,7 @@ internal sealed partial class Preferences
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private bool _readOnly;
     private string? _savedJson;
-    public int PendingOperations { get; set; }
+    public bool BackupBusy { get; set; }
 
     public void ClearLocalData()
     {
@@ -88,17 +88,17 @@ internal sealed partial class Preferences
         return saved;
     }
 
-    public async Task<string?> ChangeLoginAsync(bool startup)
+    public string? ChangeLogin(bool startup)
     {
         bool oldStartup = AutoStart;
         AutoStart = startup;
         string? error = null;
-        // 先验证配置可提交，避免在磁盘写入失败后再次请求提升来回滚任务。
+        // 配置保存成功后再修改登录任务。
         if (Save())
         {
             try
             {
-                await LoginTask.ChangeAsync(startup);
+                LoginTask.Change(startup);
                 LoginWarning = null;
             }
             catch (Exception ex) when (LoginTask.IsTaskError(ex))

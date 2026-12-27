@@ -144,13 +144,13 @@ internal static class LoginTask
         _ => error.Message
     };
 
-    public static async Task ChangeAsync(bool enabled)
+    public static void Change(bool enabled)
     {
-        var previous = await Task.Run(() => Read(includeDisabled: !enabled));
+        var previous = Read(includeDisabled: !enabled);
         if (enabled != previous.Enabled || (enabled && (!previous.Admin || !previous.CurrentPath)))
         {
-            await Task.Run(() => Write(enabled));
-            var actual = await Task.Run(() => Read(includeDisabled: !enabled));
+            Write(enabled);
+            var actual = Read(includeDisabled: !enabled);
             if (actual.Enabled != enabled || (enabled && (!actual.Admin || !actual.CurrentPath)))
                 throw new InvalidOperationException("登录任务实际状态与请求不一致。");
         }

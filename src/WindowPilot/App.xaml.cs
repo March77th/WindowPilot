@@ -40,13 +40,13 @@ public partial class App : Application
             if (command is [_, "--install-startup"])
             {
                 // 仅注册自启，不初始化常驻窗口和用户配置。
-                await LoginTask.ChangeAsync(true);
+                await Task.Run(() => LoginTask.Change(true));
                 Exit();
                 return;
             }
             else if (command is [_, "--startup"])
             {
-                try { await LoginTask.ChangeAsync(true); }
+                try { await Task.Run(() => LoginTask.Change(true)); }
                 catch (Exception ex) when (LoginTask.IsTaskError(ex))
                 {
                     startupError = $"开机自启设置失败：{LoginTask.Describe(ex)}";
@@ -140,7 +140,7 @@ public partial class App : Application
             if (!_quitting)
             {
                 args.Cancel = true;
-                if (host == _settings && _preferences.PendingOperations > 0)
+                if (host == _settings && _preferences.BackupBusy)
                     _tray!.Notify("请先完成或取消当前操作。");
                 else if (!_resetting && host.Content != null) ReleaseView(host);
             }
@@ -223,9 +223,9 @@ public partial class App : Application
 
     internal async Task ResetAsync()
     {
-        if (_preferences.PendingOperations > 0)
+        if (_preferences.BackupBusy)
         {
-            throw new InvalidOperationException("请等待自启设置或备份操作完成后再试。");
+            throw new InvalidOperationException("请等待备份操作完成后再试。");
         }
         _resetting = true;
         try
@@ -242,7 +242,7 @@ public partial class App : Application
 
     private void Quit()
     {
-        if (_preferences.PendingOperations > 0 || _resetting)
+        if (_preferences.BackupBusy || _resetting)
         {
             _tray!.Notify("请先完成或取消当前操作，再退出程序。");
             return;
