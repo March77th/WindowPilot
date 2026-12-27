@@ -6,6 +6,9 @@ namespace WindowPilot.Interop;
 
 internal static class Shell
 {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern int MessageBox(nint owner, string text, string title, uint type);
+
     internal const uint Add = 0, Modify = 1, Delete = 2;
     internal const uint TrayMessage = 0x8001, LeftUp = 0x202, RightUp = 0x205;
     internal delegate nint SubclassProc(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data);

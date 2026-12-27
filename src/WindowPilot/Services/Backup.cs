@@ -32,7 +32,7 @@ internal sealed partial class Preferences
         Centering, Blacklist, Whitelist, Rules, Presets,
         panel = new { CenterAfterResize },
         hotkeys = Bindings,
-        machine = new { AutoStart, Administrator, Display }
+        machine = new { AutoStart, Display }
     }, Json)!.AsObject();
 
     public Preferences Preview(string json)
@@ -112,8 +112,8 @@ internal sealed partial class Preferences
         next.Rules = Merge(replace ? [] : Rules, next.Rules, item => item.Target);
         next.Presets = replace ? next.Presets.Distinct().ToList() : Presets.Union(next.Presets).ToList();
         if (!machine) next.Display = Display;
-        bool changeLogin = machine && (next.AutoStart != AutoStart || next.Administrator != Administrator);
-        if (changeLogin && await ChangeLoginAsync(next.AutoStart, next.Administrator) is string error)
+        bool changeLogin = machine && next.AutoStart != AutoStart;
+        if (changeLogin && await ChangeLoginAsync(next.AutoStart) is string error)
         {
             throw new InvalidOperationException(error);
         }
@@ -130,9 +130,8 @@ internal sealed partial class Preferences
             string message = Error!;
             if (changeLogin)
             {
-                await LoginTask.ChangeAsync(previous.AutoStart, previous.Administrator);
+                await LoginTask.ChangeAsync(previous.AutoStart);
                 AutoStart = previous.AutoStart;
-                Administrator = previous.Administrator;
                 Save();
             }
             throw new IOException(message);

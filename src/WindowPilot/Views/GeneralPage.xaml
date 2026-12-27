@@ -12,11 +12,6 @@
             </StackPanel>
             <ToggleSwitch Grid.Column="2" x:Name="Startup" VerticalAlignment="Center" OnContent="开" OffContent="关" />
         </Grid>
-        <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource SettingsCard}">
-            <FontIcon Glyph="&#xEA18;" />
-            <TextBlock Grid.Column="1" Text="以管理员身份运行" VerticalAlignment="Center" TextWrapping="Wrap" />
-            <ToggleSwitch Grid.Column="2" x:Name="Administrator" VerticalAlignment="Center" OnContent="开" OffContent="关" />
-        </Grid>
         <InfoBar x:Name="Status" Severity="Warning" />
     </StackPanel>
 </Page>

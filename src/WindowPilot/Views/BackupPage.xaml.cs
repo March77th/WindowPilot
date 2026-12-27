@@ -115,7 +115,7 @@ public sealed partial class BackupPage : Page
         content.Children.Add(machine);
         content.Children.Add(new TextBlock
         {
-            Text = $"开机自启：{(next.AutoStart ? "开" : "关")}　管理员运行：{(next.Administrator ? "开" : "关")}\n目标显示器：" +
+            Text = $"开机自启：{(next.AutoStart ? "开" : "关")}\n目标显示器：" +
                 (next.Display switch { "original" => "窗口所在显示器", "primary" => "主显示器", "cursor" => "鼠标所在显示器", _ => next.Display }),
             TextWrapping = TextWrapping.Wrap
         });
@@ -124,7 +124,8 @@ public sealed partial class BackupPage : Page
         {
             await _settings.RestoreAsync(next, mode.SelectedIndex == 1, machine.IsChecked == true, _hotkeys);
             _refresh();
-            Report("设置已恢复。");
+            if (_hotkeys.Warning is string warning) Report($"设置已恢复。{warning}", InfoBarSeverity.Warning);
+            else Report("设置已恢复。");
         }
         return accepted;
     }

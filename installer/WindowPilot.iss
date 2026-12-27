@@ -84,42 +84,31 @@ var
   Locator, Wmi: Variant;
   Sid, Dir, Exe, CheckDir: String;
   Mode, Code: Integer;
-  SameAccount, UseSetup, Started: Boolean;
+  Params: String;
 begin
   Locator := CreateOleObject('WbemScripting.SWbemLocator');
   Wmi := Locator.ConnectServer('.', 'root\cimv2');
   Sid := DesktopSid(Wmi);
-  SameAccount := Sid = ProcessSid(Wmi, GetCurrentProcessId);
+  if Sid <> ProcessSid(Wmi, GetCurrentProcessId) then
+    RaiseException('请使用当前登录账户的管理员权限启动 WindowPilot。');
   Dir := ExpandConstant('{app}');
   Exe := Dir + '\WindowPilot.exe';
 
-  // 用安装包内的副本检查目标目录，检查通过前不以安装器权限执行目标文件。
-  Mode := 12;
-  if SameAccount then begin
-    ExtractTemporaryFiles('{app}\*');
-    CheckDir := ExpandConstant('{tmp}\') + '{app}';
-    if not Exec(CheckDir + '\WindowPilot.exe', '--install-check ' + Sid + ' "' + Dir + '"',
-      CheckDir, SW_HIDE, ewWaitUntilTerminated, Mode) or
-      ((Mode <> 10) and (Mode <> 11) and (Mode <> 12)) then
-      RaiseException('无法核对登录账户或启动 WindowPilot。');
-  end;
-  UseSetup := Mode <> 12;
+  // 仅由安装包中的可信副本检查目标目录，不能先提升未经验证的目标程序。
+  ExtractTemporaryFiles('{app}\*');
+  CheckDir := ExpandConstant('{tmp}\') + '{app}';
+  if not Exec(CheckDir + '\WindowPilot.exe', '--install-check ' + Sid + ' "' + Dir + '"',
+    CheckDir, SW_HIDE, ewWaitUntilTerminated, Mode) or (Mode <> 10) then
+    RaiseException('无法验证安装目录或登录账户，请检查目录权限。');
 
-  if Startup then begin
-    if UseSetup then
-      Started := Exec(Exe, '--install-startup ' + Sid, Dir, SW_HIDE, ewWaitUntilTerminated, Code)
-    else
-      Started := ExecAsOriginalUser(Exe, '--install-startup ' + Sid, Dir, SW_HIDE, ewWaitUntilTerminated, Code);
-    if not Started or (Code <> 0) then
-      MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
-  end;
   if Launch then begin
-    if UseSetup and (Mode = 10) then
-      Started := Exec(Exe, '--install-launch ' + Sid, Dir, SW_SHOWNORMAL, ewNoWait, Code)
-    else
-      Started := ExecAsOriginalUser(Exe, '--install-launch ' + Sid, Dir, SW_SHOWNORMAL, ewNoWait, Code);
-    if not Started then
+    Params := '--install-launch ' + Sid;
+    if Startup then Params := Params + ' --startup';
+    if not Exec(Exe, Params, Dir, SW_SHOWNORMAL, ewNoWait, Code) then
       MsgBox('无法启动 WindowPilot，请从开始菜单打开。', mbError, MB_OK);
+  end else if Startup then begin
+    if not Exec(Exe, '--install-startup ' + Sid, Dir, SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
   end;
 end;
 

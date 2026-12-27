@@ -3,85 +3,64 @@ using Windows.System;
 
 namespace WindowPilot.Services;
 
-internal enum Shortcut { Center, Panel, Pause }
+internal enum Shortcut { Center, Panel }
 
 internal sealed class Hotkeys(nint hwnd, Preferences settings) : IDisposable
 {
     // 高字节为 MOD_*，低字节为虚拟键码。相同组合复用注册 ID，允许批量交换。
-    public static int[] Defaults => [0x1C0, 0x131, 0];
-    public static readonly string[] Labels = ["当前窗口居中", "快捷尺寸面板", "暂停或恢复自动居中"];
-    private readonly HashSet<int> _registered = [];
+    public static int[] Defaults => [0x1C0, 0x131];
+    public static readonly string[] Labels = ["当前窗口居中", "快捷尺寸面板"];
+    private readonly int[] _active = new int[Labels.Length];
     public string? Warning { get; private set; }
-    public int[] Current { get; private set; } = new int[3];
+    public int[] Current => settings.Bindings;
     public event Action<Shortcut>? Pressed;
     public Action<int>? Recording { get; set; }
 
     public void Dispatch(int id)
     {
-        int index = Array.IndexOf(Current, id);
+        int index = Array.IndexOf(_active, id);
         if (id != 0 && index >= 0)
         {
-            if (Recording != null)
-            {
-                Recording(id);
-            }
-            else
-            {
-                Pressed?.Invoke((Shortcut)index);
-            }
+            if (Recording != null) Recording(id);
+            else Pressed?.Invoke((Shortcut)index);
         }
     }
 
     public bool Apply(int[] requested, bool startup = false)
     {
-        var next = (int[])requested.Clone();
-        var conflicts = new List<string>();
-        // 先申请新增组合，保存成功后才释放旧组合。
-        for (int i = 0; i < next.Length; i++)
-        {
-            int key = next[i];
-            if (key != 0 && !_registered.Contains(key))
-            {
-                if (Keyboard.RegisterHotKey(hwnd, key, (uint)(key >> 8) | 0x4000, (uint)(key & 255)))
-                {
-                    _registered.Add(key);
-                }
-                else
-                {
-                    next[i] = Current[i];
-                    conflicts.Add($"{Labels[i]}（{Format(key)}）");
-                }
-            }
-        }
-
-        // 冲突回退可能使其它动作也无法换键，已有绑定优先。
-        for (int i = 0; i < next.Length; i++)
-        {
-            int key = next[i];
-            if (key != 0 && key != Current[i] && next.Where((_, j) => i != j).Contains(key))
-            {
-                conflicts.Add($"{Labels[i]}（{Format(key)}）");
-                next[i] = Current[i];
-                i = -1;
-            }
-        }
-
-        Warning = conflicts.Count == 0 ? null : $"快捷键已占用或不可用：{string.Join("、", conflicts)}。请重新录制。";
-        settings.Bindings = next;
+        var previous = settings.Bindings;
+        settings.Bindings = requested;
         bool saved = settings.Save();
         if (saved || startup)
         {
-            Current = next;
+            // 先释放已改动的组合，允许导入时交换按键，未改动的注册继续生效。
+            for (int i = 0; i < _active.Length; i++)
+            {
+                if (_active[i] != 0 && _active[i] != requested[i])
+                {
+                    Keyboard.UnregisterHotKey(hwnd, _active[i]);
+                    _active[i] = 0;
+                }
+            }
+
+            // 保存用户选择，只有本次注册成功的动作才能响应 WM_HOTKEY。
+            var conflicts = new List<string>();
+            for (int i = 0; i < requested.Length; i++)
+            {
+                int key = requested[i];
+                if (key != 0 && _active[i] == 0)
+                {
+                    if (!_active.Contains(key) && Keyboard.RegisterHotKey(hwnd, key, (uint)(key >> 8) | 0x4000, (uint)(key & 255)))
+                        _active[i] = key;
+                    else
+                        conflicts.Add($"{Labels[i]}（{Format(key)}）");
+                }
+            }
+            Warning = conflicts.Count == 0 ? null : $"以下快捷键当前不可用，下次启动时会重试：{string.Join("、", conflicts)}。";
         }
         else
         {
-            settings.Bindings = Current;
-        }
-
-        foreach (int key in _registered.Except(Current).ToArray())
-        {
-            Keyboard.UnregisterHotKey(hwnd, key);
-            _registered.Remove(key);
+            settings.Bindings = previous;
         }
         return saved;
     }
@@ -106,9 +85,9 @@ internal sealed class Hotkeys(nint hwnd, Preferences settings) : IDisposable
 
     public void Dispose()
     {
-        foreach (int key in _registered)
+        foreach (int key in _active)
         {
-            Keyboard.UnregisterHotKey(hwnd, key);
+            if (key != 0) Keyboard.UnregisterHotKey(hwnd, key);
         }
     }
 }

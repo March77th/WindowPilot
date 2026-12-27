@@ -32,59 +32,48 @@ public partial class App : Application
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         var command = Environment.GetCommandLineArgs();
-        bool installLaunch = false;
-        if (command is [_, "--install-check" or "--install-startup" or "--install-launch", ..])
+        string? startupError = null;
+        try
         {
-            int expectedLength = command[1] == "--install-check" ? 4 : 3;
-            if (command.Length != expectedLength || command[2] != WindowsIdentity.GetCurrent().User!.Value)
+            if (!LoginTask.IsSessionUser())
+                throw new InvalidOperationException("请使用当前登录账户的管理员权限启动 WindowPilot。");
+            if (command is [_, "--install-check" or "--install-startup" or "--install-launch", ..])
             {
-                Environment.ExitCode = 1;
-            }
-            else
-            {
-                _preferences.Load();
-                try
+                if (command.Length < 3 || command[2] != WindowsIdentity.GetCurrent().User!.Value)
+                    throw new InvalidOperationException("安装账户与当前账户不一致。");
+                if (command is [_, "--install-check", _, var directory])
                 {
-                    if (command[1] == "--install-check")
+                    LoginTask.EnsureProtected(directory);
+                    Environment.ExitCode = 10;
+                    Exit();
+                    return;
+                }
+                if (command[1] == "--install-startup")
+                {
+                    await LoginTask.ChangeAsync(true);
+                    Exit();
+                    return;
+                }
+                if (command is [_, "--install-launch", _, "--startup"])
+                {
+                    try { await LoginTask.ChangeAsync(true); }
+                    catch (Exception ex) when (LoginTask.IsTaskError(ex))
                     {
-                        // 与安装脚本约定：10 管理员，11 普通权限，12 仅使用原账户。
-                        LoginTask.EnsureProtected(command[3]);
-                        Environment.ExitCode = _preferences.Administrator ? 10 : 11;
-                    }
-                    else if (command[1] == "--install-startup")
-                    {
-                        await LoginTask.ChangeAsync(true, _preferences.Administrator);
-                    }
-                    else if (LoginTask.Elevated && !_preferences.Administrator)
-                    {
-                        LoginTask.StartAsDesktopUser("");
-                    }
-                    else
-                    {
-                        installLaunch = true;
+                        startupError = $"开机自启设置失败：{ex.Message}";
                     }
                 }
-                catch (Exception ex) when (LoginTask.IsTaskError(ex))
-                {
-                    Environment.ExitCode = command[1] == "--install-check" ? 12 : 1;
-                }
-            }
-            if (!installLaunch)
-            {
-                Exit();
-                return;
             }
         }
-        if (LoginTask.HandleCommand(command))
+        catch (Exception ex) when (LoginTask.IsTaskError(ex))
         {
+            Environment.ExitCode = 1;
+            if (command.Length == 1) Shell.MessageBox(0, ex.Message, "WindowPilot", 0x10);
             Exit();
             return;
         }
 
-        // Local 命名空间限定登录会话，SID 区分同一会话中的不同用户。
-        // 仅请求 SYNCHRONIZE，避免普通实例申请修改提升实例的互斥体。
-        using var ready = LoginTask.AnnounceRestart(command);
-        if (command is [_, "--restart", ..] && ready == null)
+        bool restarting = LoginTask.AnnounceRestart(command);
+        if (command is [_, "--restart", ..] && !restarting)
         {
             Exit();
             return;
@@ -94,7 +83,7 @@ public partial class App : Application
         {
             _instance = Shell.CreateMutexEx(0, $@"Local\{_instanceName}", 0, 0x00100000);
             error = Marshal.GetLastPInvokeError();
-            if (ready == null || error != 183 || attempt == 150) break;
+            if (!restarting || error != 183 || attempt == 150) break;
             _instance.Dispose();
             await Task.Delay(100);
         }
@@ -104,43 +93,23 @@ public partial class App : Application
         }
         else if (error != 183) // ERROR_ALREADY_EXISTS
         {
-            if (!installLaunch) _preferences.Load();
+            _preferences.Load();
+            _preferences.LoginWarning = startupError;
             try
             {
-                _preferences.AutoStart = LoginTask.Read().Enabled;
+                var task = LoginTask.Read();
+                _preferences.AutoStart = task.Enabled && task.CurrentPath;
+                // 已启用的旧普通权限任务在首次管理员启动时升级。
+                if (_preferences.AutoStart && !task.Admin && startupError == null)
+                    await LoginTask.ChangeAsync(true);
             }
             catch (Exception ex) when (LoginTask.IsTaskError(ex))
             {
                 _preferences.LoginWarning = $"未能核对开机自启：{ex.Message}";
             }
 
-            bool redirected = false;
-            if (ready == null && _preferences.Administrator && !LoginTask.Elevated)
-            {
-                _instance.Dispose();
-                try
-                {
-                    LoginTask.StartElevated();
-                    redirected = true;
-                    Exit();
-                }
-                catch (Exception ex) when (LoginTask.IsTaskError(ex))
-                {
-                    _preferences.LoginWarning = $"本次以普通权限运行：{ex.Message}";
-                    _instance = Shell.CreateMutexEx(0, $@"Local\{_instanceName}", 0, 0x00100000);
-                    if (Marshal.GetLastPInvokeError() == 183)
-                    {
-                        TrayHost.ActivateExisting(_instanceName);
-                        redirected = true;
-                        Exit();
-                    }
-                }
-            }
-            if (!redirected)
-            {
-                StartResident();
-                if (ready != null && _settings == null) ShowSettings();
-            }
+            StartResident();
+            if ((restarting || startupError != null) && _settings == null) ShowSettings();
         }
         else
         {
@@ -153,7 +122,7 @@ public partial class App : Application
     private void StartResident()
     {
         _tray = new TrayHost(_instanceName, ShowSettings, Quit, _preferences);
-        _windows = new WindowController(_preferences, _tray);
+        _windows = new WindowController(_preferences);
         _monitor = new WindowMonitor(_windows);
         _monitor.Destroyed += hwnd =>
         {
@@ -233,9 +202,6 @@ public partial class App : Application
             case Shortcut.Panel:
                 await OpenPanelAsync();
                 break;
-            case Shortcut.Pause:
-                _tray!.TogglePause();
-                break;
         }
     }
 
@@ -275,19 +241,13 @@ public partial class App : Application
         _resetting = true;
         try
         {
-            await LoginTask.StartReplacementAsync(LoginTask.Elevated);
+            await LoginTask.StartReplacementAsync();
             _preferences.ClearLocalData();
         }
         finally
         {
             _resetting = false;
         }
-        Quit();
-    }
-
-    internal async Task RestartAsync()
-    {
-        await LoginTask.StartReplacementAsync(_preferences.Administrator);
         Quit();
     }
 

@@ -19,11 +19,12 @@ internal sealed partial class Preferences
     private const int SchemaVersion = 2;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private bool _readOnly;
+    private string? _savedJson;
     public int PendingOperations { get; set; }
 
     public void ClearLocalData()
     {
-        var defaults = new Preferences { AutoStart = AutoStart, Administrator = Administrator };
+        var defaults = new Preferences { AutoStart = AutoStart };
         CredentialStore.Delete();
         if (!defaults.Save()) throw new IOException(defaults.Error);
         // 退出时各视图仍会调用 Save，不能写回旧配置。
@@ -42,7 +43,6 @@ internal sealed partial class Preferences
     public List<SizeRule> Rules { get; private set; } = [];
     public List<WindowMatch> ActiveList => Centering.UseWhitelist ? Whitelist : Blacklist;
     public bool AutoStart { get; set; }
-    public bool Administrator { get; set; } = true;
     public string? LoginWarning { get; set; }
     public string Display { get; set; } = "original";
 
@@ -64,33 +64,29 @@ internal sealed partial class Preferences
         return saved;
     }
 
-    public async Task<string?> ChangeLoginAsync(bool startup, bool admin)
+    public async Task<string?> ChangeLoginAsync(bool startup)
     {
-        bool oldStartup = AutoStart, oldAdmin = Administrator;
+        bool oldStartup = AutoStart;
         AutoStart = startup;
-        Administrator = admin;
         string? error = null;
         // 先验证配置可提交，避免在磁盘写入失败后再次请求提升来回滚任务。
         if (Save())
         {
             try
             {
-                await LoginTask.ChangeAsync(startup, admin);
+                await LoginTask.ChangeAsync(startup);
                 LoginWarning = null;
             }
             catch (Exception ex) when (LoginTask.IsTaskError(ex))
             {
                 AutoStart = oldStartup;
-                Administrator = oldAdmin;
                 Save();
-                error = ex is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 }
-                    ? "已取消授权，保留原设置。" : ex.Message;
+                error = ex.Message;
             }
         }
         else
         {
             AutoStart = oldStartup;
-            Administrator = oldAdmin;
             error = Error;
         }
         return error;
@@ -109,6 +105,7 @@ internal sealed partial class Preferences
                 if (!FirstLaunch)
                 {
                     Parse(data);
+                    _savedJson = data!.ToJsonString(Json);
                     Connection = data?["webDav"]?.Deserialize<DavConnection>(Json);
                 }
             }
@@ -130,7 +127,9 @@ internal sealed partial class Preferences
         }
 
         var keys = data["hotkeys"]?.Deserialize<int[]>(Json) ?? Hotkeys.Defaults;
-        if (keys.Length != 3 || keys.Any(key => key != 0 && (key < 256 || key > 4095 || (key & 255) == 0)))
+        // 第 2 版早期配置的第三项已停用。
+        if (keys.Length == 3) keys = keys[..2];
+        if (keys.Length != 2 || keys.Any(key => key != 0 && (key < 256 || key > 4095 || (key & 255) == 0)))
         {
             throw new JsonException();
         }
@@ -145,7 +144,6 @@ internal sealed partial class Preferences
         Blacklist = data["blacklist"]?.Deserialize<List<WindowMatch>>(Json) ?? Blacklist;
         Whitelist = data["whitelist"]?.Deserialize<List<WindowMatch>>(Json) ?? Whitelist;
         Rules = data["rules"]?.Deserialize<List<SizeRule>>(Json) ?? Rules;
-        Administrator = data["machine"]?["administrator"]?.GetValue<bool>() ?? Administrator;
         AutoStart = data["machine"]?["autoStart"]?.GetValue<bool>() ?? false;
         Display = data["machine"]?["display"]?.GetValue<string>() ?? Display;
         if (Centering.Threshold is < 0 or > 100 || Blacklist.Concat(Whitelist).Any(x => x == null)
@@ -172,11 +170,16 @@ internal sealed partial class Preferences
             var document = Export();
             document["webDav"] = JsonSerializer.SerializeToNode(Connection, Json);
             document["ui"] = JsonSerializer.SerializeToNode(new { Page, Bounds }, Json);
+            string json = document.ToJsonString(Json);
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-                File.WriteAllText(_path + ".tmp", document.ToJsonString(Json));
-                File.Move(_path + ".tmp", _path, true);
+                if (json != _savedJson || !File.Exists(_path))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                    File.WriteAllText(_path + ".tmp", json);
+                    File.Move(_path + ".tmp", _path, true);
+                    _savedJson = json;
+                }
                 Error = null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

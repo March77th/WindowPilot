@@ -17,7 +17,7 @@ public sealed partial class HotkeysPage : Page
     internal HotkeysPage(Hotkeys hotkeys, Action updateWarning)
     {
         InitializeComponent();
-        _buttons = [Key0, Key1, Key2];
+        _buttons = [Key0, Key1];
         _hotkeys = hotkeys;
         _updateWarning = updateWarning;
         Unloaded += (_, _) => EndRecording();

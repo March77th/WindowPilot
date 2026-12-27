@@ -31,10 +31,6 @@
             <ScrollViewer x:Name="Scroller">
                 <StackPanel Margin="28,4,28,32" Spacing="12" MaxWidth="1000">
                     <InfoBar x:Name="Warning" Severity="Warning" IsClosable="False" />
-                    <Grid x:Name="RestartNotice" Style="{StaticResource SettingsCard}" ColumnDefinitions="*,Auto" Visibility="Collapsed">
-                        <TextBlock x:Name="RestartMessage" VerticalAlignment="Center" TextWrapping="Wrap" />
-                        <Button Grid.Column="1" x:Name="RestartButton" Content="立即重启" Click="Restart" />
-                    </Grid>
                     <ContentControl x:Name="PageHost" HorizontalContentAlignment="Stretch" />
                 </StackPanel>
             </ScrollViewer>

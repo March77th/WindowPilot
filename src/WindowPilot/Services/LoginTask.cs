@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using Microsoft.Win32.SafeHandles;
 
 namespace WindowPilot.Services;
 
@@ -17,84 +16,45 @@ internal static class LoginTask
 #endif
     private static readonly string Exe = Environment.ProcessPath!;
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern SafeWaitHandle OpenEvent(uint access, bool inherit, string name);
-
-    public static async Task StartReplacementAsync(bool admin)
+    public static async Task StartReplacementAsync()
     {
         string id = Guid.NewGuid().ToString("N");
-        string args = $"--restart {Sid} {admin} {id}";
-        if (admin == Elevated)
-        {
-            // 重置沿用当前进程权限，不触发权限切换。
-            using var process = Process.Start(Exe, args);
-            await WaitForReplacementAsync(id, process);
-        }
-        else if (admin)
-        {
-            EnsureProtected();
-            using var process = Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true, Verb = "runas", Arguments = args });
-            await WaitForReplacementAsync(id, process);
-        }
-        else
-        {
-            StartAsDesktopUser(args);
-            await WaitForReplacementAsync(id, null);
-        }
+        using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, $@"Local\WindowPilot-{id}");
+        using var process = Process.Start(Exe, $"--restart {Sid} {id}");
+        if (!await Task.Run(() => ready.WaitOne(TimeSpan.FromSeconds(10))))
+            throw new InvalidOperationException("新实例未能启动，当前实例继续运行。");
     }
 
-    public static void StartAsDesktopUser(string args)
+    public static bool AnnounceRestart(string[] args)
     {
-        // 由当前桌面的资源管理器启动，避免子进程继承管理员权限。
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true)!)!;
-        int hwnd = 0;
-        dynamic desktop = shell.Windows().FindWindowSW(0, null, 8, out hwnd, 1);
-        desktop.Document.Application.ShellExecute(Exe, args, AppContext.BaseDirectory, "open", 1);
-    }
-
-    private static async Task WaitForReplacementAsync(string id, Process? process)
-    {
-        // 只请求 SYNCHRONIZE，跨权限确认同账户的新进程已就绪。
-        for (int i = 0; i < 100; i++)
+        bool confirmed = false;
+        if (args is [_, "--restart", var sid, var id] && sid == Sid && Guid.TryParseExact(id, "N", out _) &&
+            EventWaitHandle.TryOpenExisting($@"Local\WindowPilot-{id}", out var ready))
         {
-            await Task.Delay(100);
-            using var signal = OpenEvent(0x00100000, false, $@"Local\WindowPilot-{id}");
-            if (!signal.IsInvalid) return;
-            if (process?.HasExited == true)
-            {
-                throw new InvalidOperationException("新实例未能启动，当前实例继续运行。");
-            }
+            using (ready) confirmed = ready.Set();
         }
-        throw new InvalidOperationException("未能以所选权限重新启动，当前实例继续运行。");
+        return confirmed;
     }
 
-    public static EventWaitHandle? AnnounceRestart(string[] args)
+    [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool WTSQuerySessionInformation(nint server, int session, int field, out nint value, out int bytes);
+
+    [DllImport("wtsapi32.dll")]
+    private static extern void WTSFreeMemory(nint value);
+
+    // 跨账户授权时不能把管理员的配置和任务当成桌面用户的。
+    public static bool IsSessionUser()
     {
-        EventWaitHandle? ready = null;
-        if (args.Length == 5 && args[1] == "--restart" && args[2] == Sid && args[3] == Elevated.ToString()
-            && Guid.TryParseExact(args[4], "N", out _))
+        static string ReadField(int field)
         {
-            ready = new EventWaitHandle(true, EventResetMode.ManualReset, $@"Local\WindowPilot-{args[4]}");
+            if (!WTSQuerySessionInformation(0, -1, field, out var buffer, out _))
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
+            try { return Marshal.PtrToStringUni(buffer)!; }
+            finally { WTSFreeMemory(buffer); }
         }
-        return ready;
-    }
 
-    [DllImport("advapi32.dll", SetLastError = true)]
-    private static extern bool GetTokenInformation(nint token, int infoClass, out int value, int length, out int returned);
-
-    public static bool Elevated { get; } = IsElevated();
-
-    private static bool IsElevated()
-    {
-        using var user = WindowsIdentity.GetCurrent();
-        return new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator);
-    }
-
-    public static bool CanElevate()
-    {
-        using var user = WindowsIdentity.GetCurrent();
-        // TokenElevationTypeLimited 表示管理员当前使用受限令牌。
-        return Elevated || (GetTokenInformation(user.Token, 18, out int type, sizeof(int), out _) && type == 3);
+        var account = new NTAccount(ReadField(7), ReadField(5)); // WTSDomainName、WTSUserName
+        return account.Translate(typeof(SecurityIdentifier)).Value == Sid;
     }
 
     private static bool Trusted(SecurityIdentifier sid) => sid.Value is
@@ -116,18 +76,12 @@ internal static class LoginTask
         if (unsafeAccess || !Trusted((SecurityIdentifier)security.GetOwner(typeof(SecurityIdentifier))!)
             || item.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
-            throw new InvalidOperationException("程序或依赖可被普通用户替换，请安装在受保护的目录后再启用管理员运行。");
+            throw new InvalidOperationException("程序或依赖可被普通用户替换，请安装在受保护的目录后再开启自启。");
         }
     }
 
-    private static void EnsureProtected() => EnsureProtected(AppContext.BaseDirectory);
-
     public static void EnsureProtected(string directory)
     {
-        if (!CanElevate())
-        {
-            throw new InvalidOperationException("当前账户没有管理员权限。");
-        }
         var folder = new DirectoryInfo(directory);
         for (var parent = folder.Parent; parent != null; parent = parent.Parent)
         {
@@ -198,9 +152,9 @@ internal static class LoginTask
             : (false, false, false);
     }
 
-    private static void Write(bool enable, bool admin)
+    private static void Write(bool enable)
     {
-        if (enable && admin) EnsureProtected();
+        if (enable) EnsureProtected(AppContext.BaseDirectory);
         dynamic service = Connect();
         dynamic root = service.GetFolder(@"\");
         dynamic? current = Find(root);
@@ -210,7 +164,7 @@ internal static class LoginTask
             task.RegistrationInfo.Author = $"WindowPilot/{Sid}";
             task.Principal.UserId = Sid;
             task.Principal.LogonType = 3; // TASK_LOGON_INTERACTIVE_TOKEN
-            task.Principal.RunLevel = admin ? 1 : 0;
+            task.Principal.RunLevel = 1; // TASK_RUNLEVEL_HIGHEST
             task.Triggers.Create(9).UserId = Sid; // TASK_TRIGGER_LOGON
             dynamic action = task.Actions.Create(0);
             action.Path = Exe;
@@ -227,73 +181,18 @@ internal static class LoginTask
         }
     }
 
-    private static Process Elevate(string operation) => Process.Start(new ProcessStartInfo(Exe)
-    {
-        UseShellExecute = true, Verb = "runas", Arguments = $"{operation} {Sid}",
-        WorkingDirectory = AppContext.BaseDirectory
-    })!;
-
-    public static bool HandleCommand(string[] args)
-    {
-        bool handled = args.Length == 3 && args[1] is "--task-admin" or "--task-normal" or "--task-off" or "--admin";
-        if (handled && args[2] == Sid && Elevated)
-        {
-            if (args[1] == "--admin")
-            {
-                handled = false;
-            }
-            else
-            {
-                try
-                {
-                    Write(args[1] != "--task-off", args[1] == "--task-admin");
-                }
-                catch (Exception ex) when (IsTaskError(ex))
-                {
-                    Environment.ExitCode = 1;
-                }
-            }
-        }
-        else if (handled)
-        {
-            Environment.ExitCode = 1;
-        }
-        return handled;
-    }
-
     public static bool IsTaskError(Exception ex) => ex is COMException or UnauthorizedAccessException or
         IOException or Win32Exception or InvalidOperationException or System.Security.SecurityException or IdentityNotMappedException;
 
-    public static void StartElevated()
-    {
-        EnsureProtected();
-        using var process = Elevate("--admin");
-    }
-
-    public static async Task ChangeAsync(bool enabled, bool admin)
+    public static async Task ChangeAsync(bool enabled)
     {
         var previous = await Task.Run(() => Read(includeDisabled: !enabled));
-        if (enabled != previous.Enabled || (enabled && (admin != previous.Admin || !previous.CurrentPath)))
+        if (enabled != previous.Enabled || (enabled && (!previous.Admin || !previous.CurrentPath)))
         {
-            if (!Elevated && (previous.Admin || (enabled && admin)))
-            {
-                await Task.Run(EnsureProtected);
-                using var helper = Elevate(!enabled ? "--task-off" : admin ? "--task-admin" : "--task-normal");
-                await helper.WaitForExitAsync();
-                if (helper.ExitCode != 0)
-                {
-                    throw new InvalidOperationException("未能更新登录任务，请检查账户权限。");
-                }
-            }
-            else
-            {
-                await Task.Run(() => Write(enabled, admin));
-            }
+            await Task.Run(() => Write(enabled));
             var actual = await Task.Run(() => Read(includeDisabled: !enabled));
-            if (actual.Enabled != enabled || (enabled && (actual.Admin != admin || !actual.CurrentPath)))
-            {
+            if (actual.Enabled != enabled || (enabled && (!actual.Admin || !actual.CurrentPath)))
                 throw new InvalidOperationException("登录任务实际状态与请求不一致。");
-            }
         }
     }
 }

@@ -16,11 +16,8 @@ public sealed partial class GeneralPage : Page
         _settings = settings;
         _refresh = refresh;
         Startup.Loaded += StateSwitch.AlignLeft;
-        Administrator.Loaded += StateSwitch.AlignLeft;
         Startup.IsOn = settings.AutoStart;
-        Administrator.IsOn = settings.Administrator;
         Startup.Toggled += OnLoginChanged;
-        Administrator.Toggled += OnLoginChanged;
     }
 
     private async void OnLoginChanged(object sender, RoutedEventArgs args)
@@ -29,13 +26,12 @@ public sealed partial class GeneralPage : Page
         {
             _updating = true;
             _settings.PendingOperations++;
-            Startup.IsEnabled = Administrator.IsEnabled = false;
-            string? error = await _settings.ChangeLoginAsync(Startup.IsOn, Administrator.IsOn);
+            Startup.IsEnabled = false;
+            string? error = await _settings.ChangeLoginAsync(Startup.IsOn);
             Startup.IsOn = _settings.AutoStart;
-            Administrator.IsOn = _settings.Administrator;
             Status.Message = error ?? "";
             Status.IsOpen = error != null;
-            Startup.IsEnabled = Administrator.IsEnabled = true;
+            Startup.IsEnabled = true;
             _settings.PendingOperations--;
             _updating = false;
             _refresh();

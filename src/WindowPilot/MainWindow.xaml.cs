@@ -27,7 +27,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
         Root.Children.Add(combo);
         _host.Activated += OnActivated;
 
-        RefreshStatus();
+        UpdateWarning();
 
         Navigation.SelectedItem = Navigation.MenuItems.Concat(Navigation.FooterMenuItems)
             .OfType<NavigationViewItem>().FirstOrDefault(item => item.Tag is string page && page == preferences.Page)
@@ -102,29 +102,6 @@ public sealed partial class MainWindow : UserControl, IDisposable
         }
     }
 
-    private void RefreshStatus()
-    {
-        RestartMessage.Text = "重启 WindowPilot 后应用新的运行权限。";
-        RestartNotice.Visibility = _preferences.Administrator != LoginTask.Elevated ? Visibility.Visible : Visibility.Collapsed;
-        UpdateWarning();
-    }
-
-    private async void Restart(object sender, RoutedEventArgs args)
-    {
-        RestartButton.IsEnabled = false;
-        Navigation.IsEnabled = false;
-        try
-        {
-            await ((App)Application.Current).RestartAsync();
-        }
-        catch (Exception ex) when (LoginTask.IsTaskError(ex))
-        {
-            RestartMessage.Text = ex is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 }
-                ? "已取消授权，当前实例继续运行。" : ex.Message;
-            RestartButton.IsEnabled = Navigation.IsEnabled = true;
-        }
-    }
-
     private void UpdateWarning()
     {
         Warning.Message = _preferences.Error ?? _preferences.LoginWarning ?? _hotkeys.Warning ?? "";
@@ -139,7 +116,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
             {
                 XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
                 Title = "重置用户数据？",
-                Content = "将保留开机自启和管理员运行设置，其他设置恢复默认。窗口规则、名单、快捷键、尺寸预设及 WebDAV 连接和凭据将被清除。已导出的文件和云端备份会保留。\n\nWindowPilot 将自动重启并打开常规设置。此操作无法撤销。",
+                Content = "将保留开机自启设置，其他设置恢复默认。窗口规则、名单、快捷键、尺寸预设及 WebDAV 连接和凭据将被清除。已导出的文件和云端备份会保留。\n\nWindowPilot 将自动重启并打开常规设置。此操作无法撤销。",
                 PrimaryButtonText = "确认重置", CloseButtonText = "取消",
                 DefaultButton = ContentDialogButton.Close
             };
@@ -153,8 +130,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
                 catch (Exception ex) when (LoginTask.IsTaskError(ex))
                 {
                     sender.IsEnabled = true;
-                    Warning.Message = ex is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 }
-                        ? "已取消授权，未重置用户数据。" : $"重置未完成：{ex.Message}";
+                    Warning.Message = $"重置未完成：{ex.Message}";
                     Warning.IsOpen = true;
                     Scroller.ChangeView(null, 0, null, true);
                 }
@@ -169,18 +145,17 @@ public sealed partial class MainWindow : UserControl, IDisposable
             if (_preferences.Page != (string)item.Tag)
             {
                 _preferences.Page = (string)item.Tag;
-                _preferences.Save();
-                UpdateWarning();
+                // 页面位置与窗口尺寸一起在关闭时保存。
             }
             sender.Header = item.Content;
             PageHost.Content = _preferences.Page switch
             {
-                "General" => new GeneralPage(_preferences, RefreshStatus),
+                "General" => new GeneralPage(_preferences, UpdateWarning),
                 "Centering" => new CenteringPage(_preferences, UpdateWarning),
                 "Rules" => new CenteringPage(_preferences, UpdateWarning, rules: true),
                 "Panel" => new PanelPage(_preferences, UpdateWarning),
                 "Hotkeys" => new HotkeysPage(_hotkeys, UpdateWarning),
-                "Backup" => new BackupPage(_host.AppWindow.Id, _preferences, _hotkeys, RefreshStatus),
+                "Backup" => new BackupPage(_host.AppWindow.Id, _preferences, _hotkeys, UpdateWarning),
                 "About" => new AboutPage(),
                 _ => throw new InvalidOperationException()
             };

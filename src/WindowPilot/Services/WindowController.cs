@@ -7,7 +7,7 @@ using static WindowPilot.Interop.NativeWindow;
 
 namespace WindowPilot.Services;
 
-internal sealed class WindowController(Preferences settings, TrayHost tray)
+internal sealed class WindowController(Preferences settings)
 {
     private readonly record struct Frame(Rectangle Outer, Rectangle Visible)
     {
@@ -114,7 +114,8 @@ internal sealed class WindowController(Preferences settings, TrayHost tray)
                 var list = settings.ActiveList;
                 bool listed = list.Any(entry => entry.Matches(exe, className));
                 Size expected = rule == null ? frame.Visible.Size : new(rule.Width, rule.Height);
-                bool center = !tray.Paused && WindowLayout.ShouldCenter(options, listed, expected, original.Screen.Bounds.Size);
+                // 空标题可能是启动画面，明确指定的尺寸规则仍然生效。
+                bool center = GetWindowTextLength(hwnd) > 0 && WindowLayout.ShouldCenter(options, listed, expected, original.Screen.Bounds.Size);
                 if (center || rule != null)
                 {
                     var target = center ? Target(original) : original;
