@@ -44,7 +44,7 @@ Name: "{group}\WindowPilot"; Filename: "{app}\WindowPilot.exe"; WorkingDir: "{ap
 Name: "{commondesktop}\WindowPilot"; Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Description: "立即启动 WindowPilot"; Flags: postinstall nowait skipifsilent runasoriginaluser
+Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Description: "立即启动 WindowPilot"; Parameters: "{code:LaunchArgs}"; Flags: postinstall nowait skipifsilent runascurrentuser; Check: AllowLaunch; BeforeInstall: BeforeLaunch
 
 [Code]
 function GetShellWindow: HWND;
@@ -78,57 +78,150 @@ begin
   Result := ProcessSid(Wmi, ShellPID);
 end;
 
-procedure FinishInstall(Startup, Launch: Boolean);
+// 在加载目标目录的任何程序之前检查权限，与 LoginTask.CheckAccess 保持一致。
+type
+  TAceHeader = record
+    Kind, Flags: Byte;
+    Size: Word;
+    Mask: Cardinal;
+  end;
+
+function GetNamedSecurityInfo(Path: String; ObjectType, Info: Cardinal;
+  var Owner: NativeUInt; Group: NativeUInt; var Dacl: NativeUInt; Sacl: NativeUInt;
+  var Descriptor: NativeUInt): Cardinal;
+  external 'GetNamedSecurityInfoW@advapi32.dll stdcall';
+function GetAce(Acl: NativeUInt; Index: Cardinal; var Ace: NativeUInt): BOOL;
+  external 'GetAce@advapi32.dll stdcall';
+function IsWellKnownSid(Sid: NativeUInt; Kind: Integer): BOOL;
+  external 'IsWellKnownSid@advapi32.dll stdcall';
+function EqualSid(Left, Right: NativeUInt): BOOL;
+  external 'EqualSid@advapi32.dll stdcall';
+function ConvertStringSidToSid(Text: String; var Sid: NativeUInt): BOOL;
+  external 'ConvertStringSidToSidW@advapi32.dll stdcall';
+function LocalFree(Address: NativeUInt): NativeUInt;
+  external 'LocalFree@kernel32.dll stdcall';
+function FileAttributes(Path: String): Cardinal;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+procedure ReadAce(var Header: TAceHeader; Address, Size: NativeUInt);
+  external 'RtlMoveMemory@kernel32.dll stdcall';
+procedure ReadCount(var Count: Word; Address, Size: NativeUInt);
+  external 'RtlMoveMemory@kernel32.dll stdcall';
+
 var
-  Locator, Wmi: Variant;
-  Sid, Dir, Exe, CheckDir: String;
-  Mode, Code: Integer;
-  Params: String;
+  CanLaunch, RegisterOnly: Boolean;
+
+function Trusted(Sid, Installer: NativeUInt): Boolean;
 begin
-  Locator := CreateOleObject('WbemScripting.SWbemLocator');
-  Wmi := Locator.ConnectServer('.', 'root\cimv2');
-  Sid := DesktopSid(Wmi);
-  if Sid <> ProcessSid(Wmi, GetCurrentProcessId) then
-    RaiseException('请使用当前登录账户的管理员权限启动 WindowPilot。');
-  Dir := ExpandConstant('{app}');
-  Exe := Dir + '\WindowPilot.exe';
+  // SYSTEM、Administrators 和 TrustedInstaller。
+  Result := IsWellKnownSid(Sid, 22) or IsWellKnownSid(Sid, 26) or EqualSid(Sid, Installer);
+end;
 
-  // 仅由安装包中的可信副本检查目标目录，不能先提升未经验证的目标程序。
-  ExtractTemporaryFiles('{app}\*');
-  CheckDir := ExpandConstant('{tmp}\') + '{app}';
-  if not Exec(CheckDir + '\WindowPilot.exe', '--install-check ' + Sid + ' "' + Dir + '"',
-    CheckDir, SW_HIDE, ewWaitUntilTerminated, Mode) or (Mode <> 10) then
-    RaiseException('无法验证安装目录或登录账户，请检查目录权限。');
-
-  if Launch then begin
-    Params := '--install-launch ' + Sid;
-    if Startup then Params := Params + ' --startup';
-    if not Exec(Exe, Params, Dir, SW_SHOWNORMAL, ewNoWait, Code) then
-      MsgBox('无法启动 WindowPilot，请从开始菜单打开。', mbError, MB_OK);
-  end else if Startup then begin
-    if not Exec(Exe, '--install-startup ' + Sid, Dir, SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-      MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
+procedure CheckAccess(Path: String; Installer: NativeUInt; Ancestor: Boolean);
+var
+  Owner, Dacl, Descriptor, Ace: NativeUInt;
+  Count: Word;
+  Header: TAceHeader;
+  I: Integer;
+  Forbidden: Cardinal;
+begin
+  // GENERIC_ALL、修改所有者和 DACL、删除对象或子项。非父目录另禁写入。
+  Forbidden := $100D0040;
+  if not Ancestor then Forbidden := Forbidden or $40000116;
+  if ((FileAttributes(Path) and $400) <> 0) or
+     (GetNamedSecurityInfo(Path, 1, 5, Owner, 0, Dacl, 0, Descriptor) <> 0) then
+    RaiseException('无法验证路径权限：' + Path);
+  try
+    if (Dacl = 0) or (Owner = 0) or not Trusted(Owner, Installer) then
+      RaiseException('目录或文件未受保护：' + Path);
+    // ACL.AceCount 在偏移 4 处，标准允许项的 SID 紧随 8 字节头部。
+    ReadCount(Count, Dacl + 4, 2);
+    for I := 0 to Integer(Count) - 1 do begin
+      if not GetAce(Dacl, I, Ace) then RaiseException('无法读取权限：' + Path);
+      ReadAce(Header, Ace, 8);
+      // 跳过拒绝项和仅继承项，只信任明确授予系统管理账户的写权限。
+      if (Header.Kind <> 1) and ((Header.Flags and 8) = 0) and
+         ((Header.Mask and Forbidden) <> 0) and
+         ((Header.Kind <> 0) or not Trusted(Ace + 8, Installer)) then
+        RaiseException('普通用户可能替换程序或依赖：' + Path);
+    end;
+  finally
+    LocalFree(Descriptor);
   end;
 end;
 
-function NextButtonClick(CurPageID: Integer): Boolean;
+procedure CheckInstallDir;
 var
-  Startup, Launch: Boolean;
+  Installer: NativeUInt;
+  Dir, Parent, Name, Ext: String;
+  FileInfo: TFindRec;
 begin
-  Result := True;
-  if (CurPageID = wpFinished) and not WizardSilent and WizardForm.RunList.Visible then begin
-    Launch := WizardForm.RunList.Checked[0];
-    Startup := WizardIsTaskSelected('startup');
-    // 先隐藏完成页，再取消 [Run] 的重复启动，避免勾选状态闪变。
-    WizardForm.Hide;
-    WizardForm.RunList.Checked[0] := False;
-    if Startup or Launch then begin
-      try
-        FinishInstall(Startup, Launch);
-      except
-        MsgBox('安装已完成，未能执行所选的自启或启动操作。' + GetExceptionMessage, mbError, MB_OK);
-      end;
+  if not ConvertStringSidToSid('S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', Installer) then
+    RaiseException('无法识别 TrustedInstaller。');
+  try
+    Dir := ExpandConstant('{app}');
+    Parent := Dir;
+    while Parent <> ExtractFileDir(Parent) do begin
+      Parent := ExtractFileDir(Parent);
+      CheckAccess(Parent, Installer, True);
     end;
+    CheckAccess(Dir, Installer, False);
+    if not FindFirst(Dir + '\*', FileInfo) then RaiseException('无法读取程序目录。');
+    try
+      repeat
+        Name := Lowercase(FileInfo.Name);
+        Ext := ExtractFileExt(Name);
+        if (Name = 'windowpilot.exe') or (Ext = '.dll') or (Ext = '.pri') or
+           (Ext = '.manifest') or (Ext = '.config') or (Name = 'windowpilot.deps.json') or
+           (Name = 'windowpilot.runtimeconfig.json') or (Name = 'windowpilot.runtimeconfig.dev.json') then
+          CheckAccess(Dir + '\' + FileInfo.Name, Installer, False);
+      until not FindNext(FileInfo);
+    finally
+      FindClose(FileInfo);
+    end;
+    CheckAccess(Dir + '\Assets', Installer, False);
+    CheckAccess(Dir + '\Assets\AppIcon.ico', Installer, False);
+  finally
+    LocalFree(Installer);
+  end;
+end;
+
+function AllowLaunch: Boolean;
+begin
+  Result := CanLaunch;
+end;
+
+function LaunchArgs(Param: String): String;
+begin
+  if WizardIsTaskSelected('startup') then Result := '--startup' else Result := '';
+end;
+
+procedure BeforeLaunch;
+begin
+  RegisterOnly := False;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Locator, Wmi: Variant;
+  Code: Integer;
+begin
+  if (CurStep = ssPostInstall) and not WizardSilent then begin
+    try
+      Locator := CreateOleObject('WbemScripting.SWbemLocator');
+      Wmi := Locator.ConnectServer('.', 'root\cimv2');
+      if DesktopSid(Wmi) <> ProcessSid(Wmi, GetCurrentProcessId) then
+        RaiseException('请使用当前登录账户的管理员权限启动 WindowPilot。');
+      CheckInstallDir;
+      RegisterOnly := WizardIsTaskSelected('startup');
+      CanLaunch := True;
+    except
+      MsgBox('安装已完成，已跳过启动和自启设置。' + GetExceptionMessage, mbError, MB_OK);
+    end;
+  end else if (CurStep = ssDone) and RegisterOnly then begin
+    // 原生 [Run] 未执行且选择了自启，只注册任务。
+    if not Exec(ExpandConstant('{app}\WindowPilot.exe'), '--install-startup',
+      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
   end;
 end;
 

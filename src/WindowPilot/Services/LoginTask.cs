@@ -80,7 +80,7 @@ internal static class LoginTask
         }
     }
 
-    public static void EnsureProtected(string directory)
+    private static void EnsureProtected(string directory)
     {
         var folder = new DirectoryInfo(directory);
         for (var parent = folder.Parent; parent != null; parent = parent.Parent)

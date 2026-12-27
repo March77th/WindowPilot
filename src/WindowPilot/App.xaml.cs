@@ -37,30 +37,19 @@ public partial class App : Application
         {
             if (!LoginTask.IsSessionUser())
                 throw new InvalidOperationException("请使用当前登录账户的管理员权限启动 WindowPilot。");
-            if (command is [_, "--install-check" or "--install-startup" or "--install-launch", ..])
+            if (command is [_, "--install-startup"])
             {
-                if (command.Length < 3 || command[2] != WindowsIdentity.GetCurrent().User!.Value)
-                    throw new InvalidOperationException("安装账户与当前账户不一致。");
-                if (command is [_, "--install-check", _, var directory])
+                // 仅注册自启，不初始化常驻窗口和用户配置。
+                await LoginTask.ChangeAsync(true);
+                Exit();
+                return;
+            }
+            else if (command is [_, "--startup"])
+            {
+                try { await LoginTask.ChangeAsync(true); }
+                catch (Exception ex) when (LoginTask.IsTaskError(ex))
                 {
-                    LoginTask.EnsureProtected(directory);
-                    Environment.ExitCode = 10;
-                    Exit();
-                    return;
-                }
-                if (command[1] == "--install-startup")
-                {
-                    await LoginTask.ChangeAsync(true);
-                    Exit();
-                    return;
-                }
-                if (command is [_, "--install-launch", _, "--startup"])
-                {
-                    try { await LoginTask.ChangeAsync(true); }
-                    catch (Exception ex) when (LoginTask.IsTaskError(ex))
-                    {
-                        startupError = $"开机自启设置失败：{LoginTask.Describe(ex)}";
-                    }
+                    startupError = $"开机自启设置失败：{LoginTask.Describe(ex)}";
                 }
             }
         }
