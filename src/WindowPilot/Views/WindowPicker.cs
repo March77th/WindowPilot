@@ -50,11 +50,19 @@ internal static class WindowPicker
         var list = new ListView
         {
             Width = Math.Clamp(size.Width - 82, 270, 480),
-            Height = Math.Clamp(size.Height - 248, 100, 360)
+            Height = Math.Clamp(size.Height - 212, 100, 480)
         };
-        var refresh = new Button { Content = "刷新" };
-        var content = new StackPanel { Spacing = 8, Children = { refresh, list } };
-        var dialog = AppDialog.Create(owner, "选择窗口", content, "选择");
+        var refresh = new Button
+        {
+            Content = new SymbolIcon(Symbol.Refresh),
+            Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        ToolTipService.SetToolTip(refresh, "刷新");
+        var title = new Grid { Width = list.Width };
+        title.Children.Add(new TextBlock { Text = "选择窗口", VerticalAlignment = VerticalAlignment.Center });
+        title.Children.Add(refresh);
+        var dialog = AppDialog.Create(owner, title, list, "选择");
         dialog.IsSecondaryButtonEnabled = false;
         WindowTarget? selected = null;
         async Task Refresh()
@@ -65,6 +73,7 @@ internal static class WindowPicker
             {
                 var item = new ListViewItem
                 {
+                    Padding = new Thickness(12, 8, 12, 8),
                     Content = Identity(target.Match, $"{(string.IsNullOrWhiteSpace(target.Title) ? "无标题" : target.Title)}\n{target.Match.Process}"),
                     HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = target
                 };

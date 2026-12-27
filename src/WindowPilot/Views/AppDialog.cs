@@ -6,7 +6,7 @@ namespace WindowPilot.Views;
 internal static class AppDialog
 {
     // WinUI 按 Primary、Secondary 从左到右排列，右侧操作作为默认按钮。
-    public static ContentDialog Create(FrameworkElement owner, string title, object content, string confirm) => new()
+    public static ContentDialog Create(FrameworkElement owner, object title, object content, string confirm) => new()
     {
         XamlRoot = owner.XamlRoot, RequestedTheme = owner.ActualTheme,
         Title = title, Content = content,
