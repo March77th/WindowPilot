@@ -110,9 +110,10 @@ public sealed partial class PanelPage : Page
         var dialog = new ContentDialog
         {
             Title = original == null ? "添加常用尺寸" : "编辑常用尺寸", XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
-            Content = content, PrimaryButtonText = "保存", CloseButtonText = "取消"
+            Content = content, PrimaryButtonText = "取消", SecondaryButtonText = "保存",
+            DefaultButton = ContentDialogButton.Secondary
         };
-        dialog.PrimaryButtonClick += (_, e) =>
+        dialog.SecondaryButtonClick += (_, e) =>
         {
             var value = new Preset(fields.PixelWidth, fields.PixelHeight);
             if (!fields.Valid || (original != value && _settings.Presets.Contains(value)))
@@ -121,7 +122,7 @@ public sealed partial class PanelPage : Page
                 e.Cancel = true;
             }
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
         {
             var value = new Preset(fields.PixelWidth, fields.PixelHeight);
             Edit(items =>

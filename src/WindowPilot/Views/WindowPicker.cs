@@ -51,7 +51,8 @@ internal static class WindowPicker
         var dialog = new ContentDialog
         {
             Title = "选择窗口", Content = content, XamlRoot = owner.XamlRoot, RequestedTheme = owner.ActualTheme,
-            PrimaryButtonText = "选择", CloseButtonText = "取消", IsPrimaryButtonEnabled = false
+            PrimaryButtonText = "取消", SecondaryButtonText = "选择",
+            DefaultButton = ContentDialogButton.Secondary, IsSecondaryButtonEnabled = false
         };
         WindowTarget? selected = null;
         async Task Refresh()
@@ -74,8 +75,8 @@ internal static class WindowPicker
             }
             refresh.IsEnabled = true;
         }
-        list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem != null;
-        dialog.PrimaryButtonClick += (_, _) => selected = (WindowTarget)((ListViewItem)list.SelectedItem).Tag;
+        list.SelectionChanged += (_, _) => dialog.IsSecondaryButtonEnabled = list.SelectedItem != null;
+        dialog.SecondaryButtonClick += (_, _) => selected = (WindowTarget)((ListViewItem)list.SelectedItem).Tag;
         refresh.Click += async (_, _) => await Refresh();
         dialog.Opened += async (_, _) => await Refresh();
         await dialog.ShowAsync();
