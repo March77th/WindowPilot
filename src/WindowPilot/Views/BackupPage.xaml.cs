@@ -18,6 +18,7 @@ public sealed partial class BackupPage : Page
     private readonly Action _refresh;
     private readonly Action<bool> _setNavigationBusy;
     private CancellationTokenSource? _transfer;
+    private CancellationTokenSource? _timeQuery;
 
     internal BackupPage(WindowId window, Preferences settings, Hotkeys hotkeys, Action refresh, Action<bool> setBusy)
     {
@@ -27,17 +28,43 @@ public sealed partial class BackupPage : Page
         _hotkeys = hotkeys;
         _refresh = refresh;
         _setNavigationBusy = setBusy;
-        ShowConnection();
+        Loaded += (_, _) => ShowConnection();
+        Unloaded += (_, _) => _timeQuery?.Cancel();
     }
 
-    private void ShowConnection()
+    private async void ShowConnection()
     {
+        _timeQuery?.Cancel();
         var endpoint = _settings.Connection;
-        bool available = endpoint != null && CredentialStore.Read(endpoint) != null;
-        Transfers.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
-        ConnectionState.Text = available
-            ? $"{endpoint!.Address}\n上次同步　{endpoint.LastSync?.ToLocalTime().ToString("g") ?? "尚未同步"}"
-            : endpoint == null ? "尚未连接" : "没有匹配的凭据，请重新测试连接。";
+        if (endpoint != null && CredentialStore.Read(endpoint) is string password)
+        {
+            Transfers.Visibility = Visibility.Visible;
+            string summary = $"{endpoint.Address}\n上次同步　{endpoint.LastSync?.ToLocalTime().ToString("g") ?? "尚未同步"}\n云端备份时间　";
+            ConnectionState.Text = summary + "正在查询…";
+            using var query = new CancellationTokenSource();
+            _timeQuery = query;
+            string time;
+            try
+            {
+                var info = await new WebDav(endpoint, password, query.Token).GetBackupInfoAsync();
+                time = info == null ? "暂无备份" : info.LastModified?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "服务器未提供";
+            }
+            catch (Exception ex) when (Expected(ex))
+            {
+                time = "暂时无法获取";
+            }
+            // 页面切换或连接变化后，旧结果不再更新界面。
+            if (_timeQuery == query)
+            {
+                _timeQuery = null;
+                if (!query.IsCancellationRequested) ConnectionState.Text = summary + time;
+            }
+        }
+        else
+        {
+            Transfers.Visibility = Visibility.Collapsed;
+            ConnectionState.Text = endpoint == null ? "尚未连接" : "没有匹配的凭据，请重新测试连接。";
+        }
     }
 
     private ContentDialog Dialog(string title, object content, string primary) => new()
@@ -95,7 +122,6 @@ public sealed partial class BackupPage : Page
             {
                 _settings.PendingOperations--;
                 SetBusy(false);
-                ShowConnection();
             }
         }
     }
@@ -182,6 +208,7 @@ public sealed partial class BackupPage : Page
             if (!_settings.Save()) throw new IOException("凭据更新失败，原连接设置未能恢复。");
             throw;
         }
+        ShowConnection();
     }
 
     private async void Configure(object sender, RoutedEventArgs args) => await RunAsync(async () =>
@@ -274,6 +301,7 @@ public sealed partial class BackupPage : Page
         {
             _transfer = null;
             Progress.Visibility = Visibility.Collapsed;
+            ShowConnection();
         }
     });
 

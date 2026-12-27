@@ -7,7 +7,7 @@ namespace WindowPilot.Services;
 
 internal record DavConnection(string Address, string User, DateTimeOffset? LastSync = null);
 
-internal sealed record RemoteFile(string? ETag);
+internal sealed record RemoteFile(string? ETag, DateTimeOffset? LastModified);
 
 internal sealed class WebDav
 {
@@ -78,7 +78,9 @@ internal sealed class WebDav
 
     public Task<RemoteFile?> InspectAsync() => InspectAsync(File);
 
-    private async Task<RemoteFile?> InspectAsync(Uri url)
+    public Task<RemoteFile?> GetBackupInfoAsync() => ReadHeadersAsync(File);
+
+    private async Task<RemoteFile?> ReadHeadersAsync(Uri url)
     {
         using var head = await Send("HEAD", url);
         using var fallback = head.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented
@@ -88,17 +90,24 @@ internal sealed class WebDav
         response.EnsureSuccessStatusCode();
 
         string? tag = response.Headers.ETag is { IsWeak: false } etag ? etag.ToString() : null;
+        return new RemoteFile(tag, response.Content.Headers.LastModified);
+    }
+
+    private async Task<RemoteFile?> InspectAsync(Uri url)
+    {
+        var file = await ReadHeadersAsync(url);
         // 坚果云的 HEAD 不返回版本号，If-Match 需要 getetag 的原始值。
-        if (url.IdnHost.Equals("dav.jianguoyun.com", StringComparison.OrdinalIgnoreCase))
+        if (file != null && url.IdnHost.Equals("dav.jianguoyun.com", StringComparison.OrdinalIgnoreCase))
         {
             using var props = await Send("PROPFIND", url);
             props.EnsureSuccessStatusCode();
             var xml = XDocument.Parse(await props.Content.ReadAsStringAsync());
-            tag = xml.Descendants(XName.Get("getetag", "DAV:")).FirstOrDefault()?.Value.Trim();
+            var tag = xml.Descendants(XName.Get("getetag", "DAV:")).FirstOrDefault()?.Value.Trim();
             if (string.IsNullOrEmpty(tag) || tag.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '-' and not '_'))
                 throw new IOException("未能读取坚果云文件版本，请重新检查云端备份。");
+            file = file with { ETag = tag };
         }
-        return new RemoteFile(tag);
+        return file;
     }
 
     public Task<string> DownloadAsync() => ReadAsync(File);
