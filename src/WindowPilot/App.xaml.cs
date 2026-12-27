@@ -88,9 +88,6 @@ public partial class App : Application
             {
                 var task = LoginTask.Read();
                 _preferences.AutoStart = task.Enabled && task.CurrentPath;
-                // 已启用的旧普通权限任务在首次管理员启动时升级。
-                if (_preferences.AutoStart && !task.Admin && startupError == null)
-                    await LoginTask.ChangeAsync(true);
             }
             catch (Exception ex) when (LoginTask.IsTaskError(ex))
             {

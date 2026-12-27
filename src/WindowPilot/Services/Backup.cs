@@ -107,10 +107,13 @@ internal sealed partial class Preferences
     public async Task RestoreAsync(Preferences next, bool replace, bool machine, Hotkeys keys)
     {
         var previous = (Preferences)MemberwiseClone();
-        next.Blacklist = Merge(replace ? [] : Blacklist, next.Blacklist, item => item);
-        next.Whitelist = Merge(replace ? [] : Whitelist, next.Whitelist, item => item);
-        next.Rules = Merge(replace ? [] : Rules, next.Rules, item => item.Target);
-        next.Presets = replace ? next.Presets.Distinct().ToList() : Presets.Union(next.Presets).ToList();
+        if (!replace)
+        {
+            next.Blacklist = Merge(Blacklist, next.Blacklist, item => item);
+            next.Whitelist = Merge(Whitelist, next.Whitelist, item => item);
+            next.Rules = Merge(Rules, next.Rules, item => item.Target);
+            next.Presets = [.. Presets, .. next.Presets.Except(Presets)];
+        }
         if (!machine) next.Display = Display;
         bool changeLogin = machine && next.AutoStart != AutoStart;
         if (changeLogin && await ChangeLoginAsync(next.AutoStart) is string error)

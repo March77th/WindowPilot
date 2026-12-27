@@ -151,16 +151,12 @@ internal sealed partial class Preferences
         }
 
         var keys = data["hotkeys"]?.Deserialize<int[]>(Json) ?? Hotkeys.Defaults;
-        // 第 2 版早期配置的第三项已停用。
-        if (keys.Length == 3) keys = keys[..2];
         if (keys.Length != 2 || keys.Any(key => key != 0 && (key < 256 || key > 4095 || (key & 255) == 0)))
         {
             throw new JsonException();
         }
 
-        // 旧版 bounds 没有保存 DPI，无法还原逻辑尺寸。
-        var bounds = data["ui"]?["bounds"];
-        Bounds = bounds?["widthDip"] == null ? null : bounds.Deserialize<WindowBounds>(Json);
+        Bounds = data["ui"]?["bounds"]?.Deserialize<WindowBounds>(Json);
         if (Bounds is { WidthDip: <= 0 } or { HeightDip: <= 0 })
         {
             throw new JsonException();

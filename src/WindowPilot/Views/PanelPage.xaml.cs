@@ -38,7 +38,7 @@ public sealed partial class PanelPage : Page
             var edit = new Button { Content = "编辑" };
             var delete = new Button { Content = "删除" };
             edit.Click += async (_, _) => await EditAsync(preset);
-            delete.Click += (_, _) => Edit(items => items.Remove(preset));
+            delete.Click += (_, _) => Edit(items => items.RemoveAll(item => ReferenceEquals(item, preset)));
             Grid.SetColumn(label, 1);
             Grid.SetColumn(edit, 2);
             Grid.SetColumn(delete, 3);
@@ -128,7 +128,7 @@ public sealed partial class PanelPage : Page
             Edit(items =>
             {
                 if (original == null) items.Add(value);
-                else items[items.IndexOf(original)] = value;
+                else items[items.FindIndex(item => ReferenceEquals(item, original))] = value;
             });
         }
     }

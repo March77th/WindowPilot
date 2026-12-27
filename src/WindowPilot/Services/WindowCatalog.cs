@@ -11,6 +11,9 @@ namespace WindowPilot.Services;
 
 internal sealed record WindowTarget(nint Handle, uint ProcessId, string Title, WindowMatch Match)
 {
+    // 列表打开后目标可能关闭，添加规则时沿用枚举时的尺寸。
+    public System.Drawing.Size Size { get; } = WindowController.VisibleSize(Handle);
+
     public bool Exists => Shell.GetWindowThreadProcessId(Handle, out uint pid) != 0 && pid == ProcessId
         && WindowCatalog.ClassName(Handle) == Match.ClassName;
 }
@@ -96,7 +99,8 @@ internal static class WindowCatalog
                 app = new(process, className, Name: string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(path) : name, Icon: icon);
                 cache?.Add(path, app);
             }
-            target = new WindowTarget(hwnd, pid, title.ToString(), app with { ClassName = className });
+            if (app.Process.Length > 0 && className.Length > 0)
+                target = new WindowTarget(hwnd, pid, title.ToString(), app with { ClassName = className });
         }
         return target;
     }

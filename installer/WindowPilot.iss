@@ -44,7 +44,7 @@ Name: "{group}\WindowPilot"; Filename: "{app}\WindowPilot.exe"; WorkingDir: "{ap
 Name: "{commondesktop}\WindowPilot"; Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Description: "立即启动 WindowPilot"; Parameters: "{code:LaunchArgs}"; Flags: postinstall nowait skipifsilent runascurrentuser; Check: AllowLaunch; BeforeInstall: BeforeLaunch
+Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Description: "立即启动 WindowPilot"; Parameters: "{code:LaunchArgs}"; Flags: postinstall nowait runascurrentuser; Check: AllowLaunch; BeforeInstall: BeforeLaunch
 
 [Code]
 function GetShellWindow: HWND;
@@ -104,14 +104,16 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
 begin
-  if (CurStep = ssPostInstall) and not WizardSilent then begin
+  if CurStep = ssPostInstall then begin
     try
       DesktopSid(CanLaunch);
       if not CanLaunch then
         RaiseException('请使用当前登录账户的管理员权限启动 WindowPilot。');
       RegisterOnly := WizardIsTaskSelected('startup');
     except
-      MsgBox('安装已完成，已跳过启动和自启设置。' + GetExceptionMessage, mbError, MB_OK);
+      Log(GetExceptionMessage);
+      if not WizardSilent then
+        MsgBox('安装已完成，已跳过启动和自启设置。' + GetExceptionMessage, mbError, MB_OK);
     end;
   end else if (CurStep = ssDone) and RegisterOnly then begin
     // 原生 [Run] 未执行且选择了自启，只注册任务。

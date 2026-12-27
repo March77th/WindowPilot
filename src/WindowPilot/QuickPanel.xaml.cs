@@ -29,7 +29,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         InitializeComponent();
         _settings = settings;
         _target = target;
-        var size = WindowController.VisibleSize(target.Handle);
+        var size = target.Size;
         Identity.Content = WindowPicker.Identity(target.Match, $"当前尺寸　{size.Width} × {size.Height}");
         Process.Content = target.Match.Process;
         ClassName.Content = target.Match.ClassName;

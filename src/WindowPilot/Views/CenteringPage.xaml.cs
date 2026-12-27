@@ -137,15 +137,15 @@ public sealed partial class CenteringPage : Page
             toggle.Loaded += StateSwitch.AlignLeft;
             toggle.Toggled += (_, _) =>
             {
-                Edit(_settings.Rules, rules => rules[rules.IndexOf(rule)] = rule with { Enabled = toggle.IsOn });
+                Edit(_settings.Rules, rules => rules[rules.FindIndex(r => ReferenceEquals(r, rule))] = rule with { Enabled = toggle.IsOn });
             };
             actions.Children.Add(toggle);
         }
         edit.Click += async (_, _) => await EditAsync(app, rule, null);
         delete.Click += (_, _) =>
         {
-            if (rule != null) Edit(_settings.Rules, rules => rules.Remove(rule));
-            else Edit(_settings.ActiveList, list => list.Remove(app));
+            if (rule != null) Edit(_settings.Rules, rules => rules.RemoveAll(r => ReferenceEquals(r, rule)));
+            else Edit(_settings.ActiveList, list => list.RemoveAll(m => ReferenceEquals(m, app)));
         };
         actions.Children.Add(edit);
         actions.Children.Add(delete);
@@ -155,18 +155,19 @@ public sealed partial class CenteringPage : Page
         Entries.Children.Add(row);
     }
 
+    private bool ContainsTarget(WindowMatch app) => _rules
+        ? _settings.Rules.Any(r => r.Target.Matches(app.Process, app.ClassName))
+        : _settings.ActiveList.Any(m => m.Matches(app.Process, app.ClassName));
+
     private async void Add(object sender, RoutedEventArgs args)
     {
         var target = await WindowPicker.PickAsync(this);
         if (target != null)
         {
             var app = target.Match;
-            bool duplicate = _rules
-                ? _settings.Rules.Any(r => r.Target.Matches(app.Process, app.ClassName))
-                : _settings.ActiveList.Any(m => m.Matches(app.Process, app.ClassName));
-            if (!target.Exists || duplicate)
+            if (ContainsTarget(app))
             {
-                Message.Text = duplicate ? "此类窗口已存在，请编辑原条目。" : "窗口已关闭，请重新选择。";
+                Message.Text = "此类窗口已存在，请编辑原条目。";
                 Message.Visibility = Visibility.Visible;
             }
             else
@@ -182,7 +183,7 @@ public sealed partial class CenteringPage : Page
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(WindowPicker.Identity(app, $"进程名　{app.Process}\n窗口类名　{app.ClassName}"));
         content.Children.Add(note);
-        var size = target == null ? default : WindowController.VisibleSize(target.Handle);
+        var size = target?.Size ?? default;
         var fields = new SizeFields(rule?.Width ?? size.Width, rule?.Height ?? size.Height);
         var maximize = new CheckBox { Content = "打开时最大化", IsChecked = rule?.Maximize == true };
         if (_rules)
@@ -201,9 +202,10 @@ public sealed partial class CenteringPage : Page
         };
         dialog.PrimaryButtonClick += (_, args) =>
         {
-            bool stale = _rules
-                ? _settings.Rules.FirstOrDefault(r => r.Target.Matches(app.Process, app.ClassName)) != rule
-                : target != null && _settings.ActiveList.Any(m => m.Matches(app.Process, app.ClassName));
+            // 覆盖导入可能包含相同条目，编辑时定位原对象。
+            bool stale = target != null
+                ? ContainsTarget(app)
+                : _rules && !_settings.Rules.Exists(r => ReferenceEquals(r, rule));
             if (stale)
             {
                 error.Text = "条目已更改，请取消后重新编辑。";
@@ -229,7 +231,7 @@ public sealed partial class CenteringPage : Page
                 Edit(_settings.Rules, rules =>
                 {
                     if (rule == null) rules.Add(value);
-                    else rules[rules.IndexOf(rule)] = value;
+                    else rules[rules.FindIndex(r => ReferenceEquals(r, rule))] = value;
                 });
             }
             else
@@ -237,7 +239,7 @@ public sealed partial class CenteringPage : Page
                 Edit(_settings.ActiveList, list =>
                 {
                     if (target != null) list.Add(updated);
-                    else list[list.IndexOf(app)] = updated;
+                    else list[list.FindIndex(m => ReferenceEquals(m, app))] = updated;
                 });
             }
         }
