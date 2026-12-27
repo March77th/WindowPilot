@@ -190,15 +190,18 @@ public sealed partial class CenteringPage : Page
         {
             content.Children.Add(maximize);
             content.Children.Add(fields);
-            fields.Visibility = maximize.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
-            maximize.Click += (_, _) => fields.Visibility = maximize.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+            // 最大化时保留输入框的位置和原值。
+            void UpdateFields() => fields.WidthBox.IsEnabled = fields.HeightBox.IsEnabled = maximize.IsChecked != true;
+            UpdateFields();
+            maximize.Click += (_, _) => UpdateFields();
         }
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         content.Children.Add(error);
         var dialog = AppDialog.Create(this, _rules ? "窗口尺寸规则" : "名单备注", content, "保存");
         if (_rules)
         {
-            dialog.Resources["ContentDialogMinWidth"] = 380d;
+            dialog.Resources["ContentDialogMinWidth"] = dialog.Resources["ContentDialogMaxWidth"] = 400d;
+            dialog.Resources["ContentDialogMinHeight"] = dialog.Resources["ContentDialogMaxHeight"] = 480d;
         }
         dialog.SecondaryButtonClick += (_, args) =>
         {
