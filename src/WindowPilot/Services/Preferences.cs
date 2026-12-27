@@ -25,13 +25,13 @@ internal sealed partial class Preferences
     public void ClearLocalData()
     {
         var defaults = new Preferences { AutoStart = AutoStart };
-        if (!defaults.Save()) throw new IOException(defaults.Error);
+        if (!defaults.Save()) throw new InvalidOperationException(defaults.Error);
         try { CredentialStore.Delete(); }
         catch (System.ComponentModel.Win32Exception)
         {
             _savedJson = null;
-            if (!Save()) throw new IOException("无法清除凭据，原设置也未能恢复。");
-            throw;
+            if (!Save()) throw new InvalidOperationException("无法清除凭据，原设置也未能恢复。");
+            throw new InvalidOperationException("无法清除保存的凭据，已恢复原设置。");
         }
         // 退出时各视图仍会调用 Save，不能写回旧配置。
         _readOnly = true;
@@ -57,16 +57,34 @@ internal sealed partial class Preferences
     public event Action? EntriesChanged;
     public event Action? PresetsChanged;
 
-    public void SavePresets()
+    public T Change<T>(T previous, T value, Action<T> assign)
     {
-        Save();
-        PresetsChanged?.Invoke();
+        // 回填控件时可能再次触发事件，相同值不重复保存。
+        if (!EqualityComparer<T>.Default.Equals(previous, value))
+        {
+            assign(value);
+            if (!Save() && !_readOnly)
+            {
+                assign(previous);
+                value = previous;
+            }
+        }
+        return value;
     }
 
-    public bool SaveEntries()
+    public bool EditList<T>(List<T> items, Action<List<T>> edit)
     {
+        // 条目以不可变记录替换，保留原顺序即可恢复编辑前的内容。
+        var previous = items.ToArray();
+        edit(items);
         bool saved = Save();
-        EntriesChanged?.Invoke();
+        if (!saved && !_readOnly)
+        {
+            items.Clear();
+            items.AddRange(previous);
+        }
+        if (ReferenceEquals(items, Presets)) PresetsChanged?.Invoke();
+        else EntriesChanged?.Invoke();
         return saved;
     }
 
@@ -87,7 +105,7 @@ internal sealed partial class Preferences
             {
                 AutoStart = oldStartup;
                 Save();
-                error = ex.Message;
+                error = LoginTask.Describe(ex);
             }
         }
         else
@@ -190,7 +208,7 @@ internal sealed partial class Preferences
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Error = "无法保存设置，请检查配置目录的写入权限。";
+                Error = "无法保存设置，请检查磁盘空间和配置目录的写入权限。";
             }
         }
         return Error == null;

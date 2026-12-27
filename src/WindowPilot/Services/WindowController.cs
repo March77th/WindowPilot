@@ -93,8 +93,37 @@ internal sealed class WindowController(Preferences settings)
         return null;
     }
 
+    // 首次显示后等窗口位置和大小连续稳定，给延迟标题留出时间。
+    private async Task WaitForLayoutAsync(nint hwnd, uint process, CancellationToken token)
+    {
+        long deadline = Environment.TickCount64 + 1200;
+        Rectangle previous = default;
+        int stable = 0;
+        do
+        {
+            await Task.Delay(60);
+            if (!Usable(hwnd, process, token) || !IsApplication(hwnd) || !GetWindowRect(hwnd, out var rect)) break;
+            stable = rect.Bounds == previous ? stable + 1 : 0;
+            previous = rect.Bounds;
+            if (stable >= 2 && (!settings.Centering.Enabled || GetWindowTextLength(hwnd) > 0)) break;
+        }
+        while (Environment.TickCount64 < deadline);
+    }
+
+    private static async Task RestoreAsync(nint hwnd, uint process, CancellationToken token)
+    {
+        if (Usable(hwnd, process, token) && IsZoomed(hwnd))
+        {
+            ShowWindowAsync(hwnd, 4); // SW_SHOWNOACTIVATE
+            long deadline = Environment.TickCount64 + 1000;
+            while (Usable(hwnd, process, token) && IsZoomed(hwnd) && Environment.TickCount64 < deadline)
+                await Task.Delay(20);
+        }
+    }
+
     public async Task ApplyAsync(nint hwnd, uint process, CancellationToken token)
     {
+        await WaitForLayoutAsync(hwnd, process, token);
         if (process != Environment.ProcessId && Usable(hwnd, process, token) && IsApplication(hwnd)
             && ProcessPath(process) is string path)
         {
@@ -119,11 +148,7 @@ internal sealed class WindowController(Preferences settings)
                 if (center || rule != null)
                 {
                     var target = center ? Target(original) : original;
-                    if (maximized)
-                    {
-                        ShowWindowAsync(hwnd, 4); // SW_SHOWNOACTIVATE
-                        await Task.Delay(100);
-                    }
+                    if (maximized) await RestoreAsync(hwnd, process, token);
                     Size? size = rule == null ? null : WindowLayout.Limit(expected, target.Work.Bounds);
                     await Task.Run(() => Place(hwnd, process, target, center, size, token));
                 }
@@ -151,11 +176,7 @@ internal sealed class WindowController(Preferences settings)
         bool success = false;
         if (window.Exists && (IsZoomed(hwnd) || !FullScreen(frame, monitor)))
         {
-            if (IsZoomed(hwnd))
-            {
-                ShowWindowAsync(hwnd, 4);
-                await Task.Delay(100);
-            }
+            await RestoreAsync(hwnd, window.ProcessId, token);
             // 手动尺寸保留用户输入，允许右侧和下侧超出工作区。
             var size = new Size(preset.Width, preset.Height);
             success = await Task.Run(() => window.Exists && Place(hwnd, window.ProcessId, monitor, center, size, token));

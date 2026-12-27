@@ -18,8 +18,7 @@ public sealed partial class PanelPage : Page
         Center.IsOn = settings.CenterAfterResize;
         Center.Toggled += (_, _) =>
         {
-            settings.CenterAfterResize = Center.IsOn;
-            settings.Save();
+            Center.IsOn = settings.Change(settings.CenterAfterResize, Center.IsOn, value => settings.CenterAfterResize = value);
             updateWarning();
         };
         Render();
@@ -39,11 +38,7 @@ public sealed partial class PanelPage : Page
             var edit = new Button { Content = "编辑" };
             var delete = new Button { Content = "删除" };
             edit.Click += async (_, _) => await EditAsync(preset);
-            delete.Click += (_, _) =>
-            {
-                _settings.Presets.Remove(preset);
-                Save();
-            };
+            delete.Click += (_, _) => Edit(items => items.Remove(preset));
             Grid.SetColumn(label, 1);
             Grid.SetColumn(edit, 2);
             Grid.SetColumn(delete, 3);
@@ -57,14 +52,19 @@ public sealed partial class PanelPage : Page
 
     private void Reordered(ListViewBase sender, DragItemsCompletedEventArgs args)
     {
-        _settings.Presets = Sizes.Items.Cast<Grid>().Select(row => (Preset)row.Tag).ToList();
-        _settings.SavePresets();
+        var order = Sizes.Items.Cast<Grid>().Select(row => (Preset)row.Tag).ToList();
+        bool saved = _settings.EditList(_settings.Presets, items =>
+        {
+            items.Clear();
+            items.AddRange(order);
+        });
         _updateWarning();
+        if (!saved) Render();
     }
 
-    private void Save()
+    private void Edit(Action<List<Preset>> edit)
     {
-        _settings.SavePresets();
+        _settings.EditList(_settings.Presets, edit);
         _updateWarning();
         Render();
     }
@@ -124,9 +124,11 @@ public sealed partial class PanelPage : Page
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
             var value = new Preset(fields.PixelWidth, fields.PixelHeight);
-            if (original == null) _settings.Presets.Add(value);
-            else _settings.Presets[_settings.Presets.IndexOf(original)] = value;
-            Save();
+            Edit(items =>
+            {
+                if (original == null) items.Add(value);
+                else items[items.IndexOf(original)] = value;
+            });
         }
     }
 }

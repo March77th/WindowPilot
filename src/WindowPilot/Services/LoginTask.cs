@@ -184,6 +184,18 @@ internal static class LoginTask
     public static bool IsTaskError(Exception ex) => ex is COMException or UnauthorizedAccessException or
         IOException or Win32Exception or InvalidOperationException or System.Security.SecurityException or IdentityNotMappedException;
 
+    public static string Describe(Exception error) => error switch
+    {
+        UnauthorizedAccessException or System.Security.SecurityException or Win32Exception { NativeErrorCode: 5 }
+            or COMException { HResult: unchecked((int)0x80070005) } => "访问被拒绝，请检查账户和程序目录的权限。",
+        IdentityNotMappedException => "无法识别当前登录账户，请重新登录 Windows 后重试。",
+        COMException => "无法操作开机自启，请检查 Windows 任务计划程序服务。",
+        Win32Exception { NativeErrorCode: 1223 } => "操作已取消。",
+        Win32Exception => "Windows 未能完成操作，请检查程序文件及当前账户权限。",
+        IOException => "无法访问文件，请检查路径、磁盘空间和写入权限。",
+        _ => error.Message
+    };
+
     public static async Task ChangeAsync(bool enabled)
     {
         var previous = await Task.Run(() => Read(includeDisabled: !enabled));

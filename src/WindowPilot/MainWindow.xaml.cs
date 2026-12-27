@@ -130,7 +130,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
                 catch (Exception ex) when (LoginTask.IsTaskError(ex))
                 {
                     sender.IsEnabled = true;
-                    Warning.Message = $"重置未完成：{ex.Message}";
+                    Warning.Message = $"重置未完成：{LoginTask.Describe(ex)}";
                     Warning.IsOpen = true;
                     Scroller.ChangeView(null, 0, null, true);
                 }
@@ -138,7 +138,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
         }
     }
 
-    private void SetBackupBusy(bool busy)
+    private void SetNavigationBusy(bool busy)
     {
         foreach (var item in Navigation.MenuItems.Concat(Navigation.FooterMenuItems).OfType<NavigationViewItem>())
             item.IsEnabled = !busy;
@@ -156,12 +156,12 @@ public sealed partial class MainWindow : UserControl, IDisposable
             sender.Header = item.Content;
             PageHost.Content = _preferences.Page switch
             {
-                "General" => new GeneralPage(_preferences, UpdateWarning),
+                "General" => new GeneralPage(_preferences, UpdateWarning, SetNavigationBusy),
                 "Centering" => new CenteringPage(_preferences, UpdateWarning),
                 "Rules" => new CenteringPage(_preferences, UpdateWarning, rules: true),
                 "Panel" => new PanelPage(_preferences, UpdateWarning),
                 "Hotkeys" => new HotkeysPage(_hotkeys, UpdateWarning),
-                "Backup" => new BackupPage(_host.AppWindow.Id, _preferences, _hotkeys, UpdateWarning, SetBackupBusy),
+                "Backup" => new BackupPage(_host.AppWindow.Id, _preferences, _hotkeys, UpdateWarning, SetNavigationBusy),
                 "About" => new AboutPage(),
                 _ => throw new InvalidOperationException()
             };

@@ -52,11 +52,7 @@ internal sealed class WindowMonitor : IDisposable
             else
             {
                 // 隐藏、销毁、句柄复用和用户开始拖动均使前一轮操作失效。
-                _created.Remove(hwnd);
-                if (_pending.Remove(hwnd, out var previous))
-                {
-                    previous.Cancel();
-                }
+                CancelPending(hwnd);
                 if (type == Destroy)
                 {
                     Destroyed?.Invoke(hwnd);
@@ -69,18 +65,16 @@ internal sealed class WindowMonitor : IDisposable
         }
     }
 
+    public void CancelPending(nint hwnd)
+    {
+        _created.Remove(hwnd);
+        if (_pending.Remove(hwnd, out var previous)) previous.Cancel();
+    }
+
     private async Task ApplyOnce(nint hwnd, uint process, CancellationTokenSource lifetime)
     {
-        // 让初始布局完成，耗时的跨进程操作不阻塞托盘消息循环。
-        await Task.Delay(180);
-        if (!lifetime.IsCancellationRequested)
-        {
-            await _controller.ApplyAsync(hwnd, process, lifetime.Token);
-            if (!lifetime.IsCancellationRequested)
-            {
-                _pending.Remove(hwnd);
-            }
-        }
+        await _controller.ApplyAsync(hwnd, process, lifetime.Token);
+        if (!lifetime.IsCancellationRequested) _pending.Remove(hwnd);
         lifetime.Dispose();
     }
 

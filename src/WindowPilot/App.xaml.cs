@@ -59,7 +59,7 @@ public partial class App : Application
                     try { await LoginTask.ChangeAsync(true); }
                     catch (Exception ex) when (LoginTask.IsTaskError(ex))
                     {
-                        startupError = $"开机自启设置失败：{ex.Message}";
+                        startupError = $"开机自启设置失败：{LoginTask.Describe(ex)}";
                     }
                 }
             }
@@ -67,7 +67,7 @@ public partial class App : Application
         catch (Exception ex) when (LoginTask.IsTaskError(ex))
         {
             Environment.ExitCode = 1;
-            if (command.Length == 1) Shell.MessageBox(0, ex.Message, "WindowPilot", 0x10);
+            if (command.Length == 1) Shell.MessageBox(0, LoginTask.Describe(ex), "WindowPilot", 0x10);
             Exit();
             return;
         }
@@ -105,7 +105,7 @@ public partial class App : Application
             }
             catch (Exception ex) when (LoginTask.IsTaskError(ex))
             {
-                _preferences.LoginWarning = $"未能核对开机自启：{ex.Message}";
+                _preferences.LoginWarning = $"未能核对开机自启：{LoginTask.Describe(ex)}";
             }
 
             StartResident();
@@ -193,6 +193,7 @@ public partial class App : Application
 
     private async void OnShortcut(Shortcut action)
     {
+        _monitor!.CancelPending(NativeWindow.GetForegroundWindow());
         switch (action)
         {
             case Shortcut.Center:

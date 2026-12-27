@@ -60,42 +60,39 @@ public sealed partial class CenteringPage : Page
         Displays.SelectedIndex = ids.IndexOf(_settings.Display);
         Displays.SelectionChanged += (_, _) =>
         {
-            _settings.Display = ids[Displays.SelectedIndex];
-            Save();
+            var display = Change(_settings.Display, ids[Displays.SelectedIndex], value => _settings.Display = value);
+            Displays.SelectedIndex = ids.IndexOf(display);
         };
         EnabledSwitch.Toggled += (_, _) =>
         {
-            options.Enabled = EnabledSwitch.IsOn;
-            Save();
+            EnabledSwitch.IsOn = Change(options.Enabled, EnabledSwitch.IsOn, value => options.Enabled = value);
         };
         Filter.Toggled += (_, _) =>
         {
-            Threshold.IsEnabled = options.FilterSmall = Filter.IsOn;
-            Save();
+            Threshold.IsEnabled = Filter.IsOn = Change(options.FilterSmall, Filter.IsOn, value => options.FilterSmall = value);
         };
         Threshold.ValueChanged += (_, e) =>
         {
-            Threshold.Value = double.IsNaN(e.NewValue) ? options.Threshold : Math.Round(e.NewValue);
-            options.Threshold = (int)Threshold.Value;
-            Save();
+            int threshold = double.IsNaN(e.NewValue) ? options.Threshold : (int)Math.Round(e.NewValue);
+            Threshold.Value = Change(options.Threshold, threshold, value => options.Threshold = value);
         };
         Mode.SelectionChanged += (_, _) =>
         {
-            options.UseWhitelist = Mode.SelectedIndex == 1;
-            Save();
+            Mode.SelectedIndex = Change(options.UseWhitelist, Mode.SelectedIndex == 1, value => options.UseWhitelist = value) ? 1 : 0;
             RenderEntries();
         };
     }
 
-    private void Save()
+    private T Change<T>(T previous, T value, Action<T> assign)
     {
-        _settings.Save();
+        T result = _settings.Change(previous, value, assign);
         _updateWarning();
+        return result;
     }
 
-    private void Commit()
+    private void Edit<T>(List<T> items, Action<List<T>> edit)
     {
-        _settings.SaveEntries();
+        _settings.EditList(items, edit);
         _updateWarning();
     }
 
@@ -140,17 +137,15 @@ public sealed partial class CenteringPage : Page
             toggle.Loaded += StateSwitch.AlignLeft;
             toggle.Toggled += (_, _) =>
             {
-                _settings.Rules[_settings.Rules.IndexOf(rule)] = rule with { Enabled = toggle.IsOn };
-                Commit();
+                Edit(_settings.Rules, rules => rules[rules.IndexOf(rule)] = rule with { Enabled = toggle.IsOn });
             };
             actions.Children.Add(toggle);
         }
         edit.Click += async (_, _) => await EditAsync(app, rule, null);
         delete.Click += (_, _) =>
         {
-            if (rule != null) _settings.Rules.Remove(rule);
-            else _settings.ActiveList.Remove(app);
-            Commit();
+            if (rule != null) Edit(_settings.Rules, rules => rules.Remove(rule));
+            else Edit(_settings.ActiveList, list => list.Remove(app));
         };
         actions.Children.Add(edit);
         actions.Children.Add(delete);
@@ -231,15 +226,20 @@ public sealed partial class CenteringPage : Page
             if (_rules)
             {
                 var value = new SizeRule(updated, fields.PixelWidth, fields.PixelHeight, maximize.IsChecked == true, rule?.Enabled ?? true);
-                if (rule == null) _settings.Rules.Add(value);
-                else _settings.Rules[_settings.Rules.IndexOf(rule)] = value;
+                Edit(_settings.Rules, rules =>
+                {
+                    if (rule == null) rules.Add(value);
+                    else rules[rules.IndexOf(rule)] = value;
+                });
             }
             else
             {
-                if (target != null) _settings.ActiveList.Add(updated);
-                else _settings.ActiveList[_settings.ActiveList.IndexOf(app)] = updated;
+                Edit(_settings.ActiveList, list =>
+                {
+                    if (target != null) list.Add(updated);
+                    else list[list.IndexOf(app)] = updated;
+                });
             }
-            Commit();
         }
     }
 }

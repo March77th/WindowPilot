@@ -188,8 +188,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         }
         else
         {
-            list.Add(app);
-            ShowHint(_settings.SaveEntries() ? "已加入名单。" : _settings.Error!);
+            ShowHint(_settings.EditList(list, items => items.Add(app)) ? "已加入名单。" : _settings.Error!);
         }
     }
 
@@ -217,21 +216,18 @@ public sealed partial class QuickPanel : UserControl, IDisposable
             }
             if (save && !_lifetime.IsCancellationRequested && _target.Exists)
             {
-                if (existing != null && !rules.Contains(existing))
+                if (rules != _settings.Rules || (existing != null && !rules.Contains(existing)))
                 {
                     ShowHint("规则已更改，请重新保存。");
                 }
                 else
                 {
-                    if (existing == null)
+                    bool saved = _settings.EditList(rules, items =>
                     {
-                        rules.Add(size);
-                    }
-                    else
-                    {
-                        rules[rules.IndexOf(existing)] = size with { Target = existing.Target, Enabled = existing.Enabled };
-                    }
-                    ShowHint(_settings.SaveEntries() ? "尺寸规则已保存。" : _settings.Error!);
+                        if (existing == null) items.Add(size);
+                        else items[items.IndexOf(existing)] = size with { Target = existing.Target, Enabled = existing.Enabled };
+                    });
+                    ShowHint(saved ? "尺寸规则已保存。" : _settings.Error!);
                 }
             }
         }
