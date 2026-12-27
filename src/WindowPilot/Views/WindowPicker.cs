@@ -45,7 +45,13 @@ internal static class WindowPicker
 
     public static async Task<WindowTarget?> PickAsync(FrameworkElement owner)
     {
-        var list = new ListView { MaxHeight = 360, MinHeight = 100 };
+        // 加载和刷新前就为列表留出空间，小窗口中为标题和按钮留出余量。
+        var size = owner.XamlRoot.Size;
+        var list = new ListView
+        {
+            Width = Math.Clamp(size.Width - 82, 270, 498),
+            Height = Math.Clamp(size.Height - 248, 100, 360)
+        };
         var refresh = new Button { Content = "刷新" };
         var content = new StackPanel { Spacing = 8, Children = { refresh, list } };
         var dialog = new ContentDialog
