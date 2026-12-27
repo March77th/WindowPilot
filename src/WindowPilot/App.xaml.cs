@@ -154,7 +154,9 @@ public partial class App : Application
             if (!_quitting)
             {
                 args.Cancel = true;
-                if (!_resetting && host.Content != null) ReleaseView(host);
+                if (host == _settings && _preferences.PendingOperations > 0)
+                    _tray!.Notify("请先完成或取消当前操作。");
+                else if (!_resetting && host.Content != null) ReleaseView(host);
             }
         };
         return host;
@@ -253,6 +255,11 @@ public partial class App : Application
 
     private void Quit()
     {
+        if (_preferences.PendingOperations > 0 || _resetting)
+        {
+            _tray!.Notify("请先完成或取消当前操作，再退出程序。");
+            return;
+        }
         _quitting = true;
         _panelTarget = 0;
         _monitor!.Dispose();

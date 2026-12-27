@@ -25,8 +25,14 @@ internal sealed partial class Preferences
     public void ClearLocalData()
     {
         var defaults = new Preferences { AutoStart = AutoStart };
-        CredentialStore.Delete();
         if (!defaults.Save()) throw new IOException(defaults.Error);
+        try { CredentialStore.Delete(); }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            _savedJson = null;
+            if (!Save()) throw new IOException("无法清除凭据，原设置也未能恢复。");
+            throw;
+        }
         // 退出时各视图仍会调用 Save，不能写回旧配置。
         _readOnly = true;
     }

@@ -138,6 +138,12 @@ public sealed partial class MainWindow : UserControl, IDisposable
         }
     }
 
+    private void SetBackupBusy(bool busy)
+    {
+        foreach (var item in Navigation.MenuItems.Concat(Navigation.FooterMenuItems).OfType<NavigationViewItem>())
+            item.IsEnabled = !busy;
+    }
+
     private void OnSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (args.SelectedItem is NavigationViewItem item)
@@ -155,7 +161,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
                 "Rules" => new CenteringPage(_preferences, UpdateWarning, rules: true),
                 "Panel" => new PanelPage(_preferences, UpdateWarning),
                 "Hotkeys" => new HotkeysPage(_hotkeys, UpdateWarning),
-                "Backup" => new BackupPage(_host.AppWindow.Id, _preferences, _hotkeys, UpdateWarning),
+                "Backup" => new BackupPage(_host.AppWindow.Id, _preferences, _hotkeys, UpdateWarning, SetBackupBusy),
                 "About" => new AboutPage(),
                 _ => throw new InvalidOperationException()
             };

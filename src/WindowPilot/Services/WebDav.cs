@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Xml.Linq;
 
 namespace WindowPilot.Services;
 
 internal record DavConnection(string Address, string User, DateTimeOffset? LastSync = null);
+
+internal sealed record RemoteFile(string? ETag);
 
 internal sealed class WebDav
 {
@@ -13,11 +16,13 @@ internal sealed class WebDav
         Timeout = TimeSpan.FromSeconds(60)
     };
     private readonly AuthenticationHeaderValue _authorization;
+    private readonly CancellationToken _token;
     private readonly Uri _directory;
     private Uri File => new(_directory, "settings.json");
 
-    public WebDav(DavConnection connection, string password)
+    public WebDav(DavConnection connection, string password, CancellationToken token = default)
     {
+        _token = token;
         var server = new Uri(connection.Address, UriKind.Absolute);
         if ((server.Scheme != "https" && server.Scheme != "http") || server.UserInfo.Length != 0 ||
             server.Query.Length != 0 || server.Fragment.Length != 0)
@@ -31,12 +36,15 @@ internal sealed class WebDav
     }
 
     private async Task<HttpResponseMessage> Send(string method, Uri url, string? json = null,
-        Uri? destination = null, bool overwrite = false, bool headersOnly = false)
+        Uri? destination = null, bool overwrite = false, bool headersOnly = false,
+        string? match = null, bool finish = false)
     {
         for (int redirects = 0; ; redirects++)
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), url);
             request.Headers.Authorization = _authorization;
+            if (method == "PROPFIND") request.Headers.Add("Depth", "0");
+            if (match != null) request.Headers.TryAddWithoutValidation("If-Match", match);
             if (json != null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
             if (destination != null)
             {
@@ -45,7 +53,8 @@ internal sealed class WebDav
                 request.Headers.Add("Overwrite", overwrite ? "T" : "F");
             }
             var response = await Client.SendAsync(request, headersOnly
-                ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead);
+                ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead,
+                finish ? CancellationToken.None : _token);
             if ((int)response.StatusCode is not (301 or 302 or 307 or 308) &&
                 !(response.StatusCode == HttpStatusCode.SeeOther && method is "GET" or "HEAD"))
             {
@@ -67,73 +76,38 @@ internal sealed class WebDav
         }
     }
 
-    public Task<bool> ExistsAsync() => ExistsAsync(File);
+    public Task<RemoteFile?> InspectAsync() => InspectAsync(File);
 
-    private async Task<bool> ExistsAsync(Uri url)
+    private async Task<RemoteFile?> InspectAsync(Uri url)
     {
         using var head = await Send("HEAD", url);
-        if (head.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
-        {
-            using var get = await Send("GET", url, headersOnly: true);
-            return Exists(get);
-        }
-        return Exists(head);
+        using var fallback = head.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented
+            ? await Send("GET", url, headersOnly: true) : null;
+        var response = fallback ?? head;
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
 
-        static bool Exists(HttpResponseMessage response)
+        string? tag = response.Headers.ETag is { IsWeak: false } etag ? etag.ToString() : null;
+        // 坚果云的 HEAD 不返回版本号，If-Match 需要 getetag 的原始值。
+        if (url.IdnHost.Equals("dav.jianguoyun.com", StringComparison.OrdinalIgnoreCase))
         {
-            if (response.StatusCode != HttpStatusCode.NotFound) response.EnsureSuccessStatusCode();
-            return response.IsSuccessStatusCode;
+            using var props = await Send("PROPFIND", url);
+            props.EnsureSuccessStatusCode();
+            var xml = XDocument.Parse(await props.Content.ReadAsStringAsync());
+            tag = xml.Descendants(XName.Get("getetag", "DAV:")).FirstOrDefault()?.Value.Trim();
+            if (string.IsNullOrEmpty(tag) || tag.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '-' and not '_'))
+                throw new IOException("未能读取坚果云文件版本，请重新检查云端备份。");
         }
+        return new RemoteFile(tag);
     }
 
     public Task<string> DownloadAsync() => ReadAsync(File);
 
-    private async Task<string> ReadAsync(Uri url)
+    private async Task<string> ReadAsync(Uri url, bool verify = false)
     {
-        using var response = await Send("GET", url);
+        using var response = await Send("GET", url, finish: verify);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync();
-    }
-
-    private async Task<bool> ReplaceAsync(Uri temp, Uri destination, bool overwrite, string json)
-    {
-        try
-        {
-            using var move = await Send("MOVE", temp, destination: destination, overwrite: overwrite);
-            if (move.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented or HttpStatusCode.Forbidden)
-            {
-                throw new IOException("服务器不支持或不允许 MOVE，无法安全替换云端备份。");
-            }
-            // 连接在响应头之前断开时，HTTP 客户端可能重发已完成的 MOVE。
-            if (move.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed &&
-                !await ExistsAsync(temp) && await ReadAsync(destination) == json)
-                return true;
-            if (move.StatusCode == HttpStatusCode.PreconditionFailed)
-                throw new IOException(overwrite ? "服务器拒绝 MOVE 覆盖，请检查目录权限。" : "目标已存在，请重新检查后再上传。");
-            move.EnsureSuccessStatusCode();
-            if (move.StatusCode is not (HttpStatusCode.Created or HttpStatusCode.NoContent))
-            {
-                throw new IOException("服务器未确认文件替换。");
-            }
-            return true;
-        }
-        catch (Exception ex) when (ex is TaskCanceledException or HttpRequestException { StatusCode: null })
-        {
-            // 回读一致也可能是旧备份与本次相同，仍需清理临时文件。
-            try
-            {
-                if (await ReadAsync(destination) != json) throw new IOException("传输中断，远程文件与本次上传不一致。", ex);
-            }
-            catch (HttpRequestException read) when (read.StatusCode == HttpStatusCode.NotFound)
-            {
-                throw new IOException("传输中断，未找到目标文件，请重试。", read);
-            }
-            catch (Exception read) when (read is HttpRequestException or TaskCanceledException)
-            {
-                throw new IOException("传输中断，无法确认上传结果，请检查云端备份。", read);
-            }
-            return false;
-        }
     }
 
     public async Task TestAsync()
@@ -142,55 +116,103 @@ internal sealed class WebDav
         if (make.StatusCode == HttpStatusCode.Conflict)
             throw new IOException("无法创建 WindowPilot 目录，请确认填写的 WebDAV 上级目录已存在。");
         if (make.StatusCode != HttpStatusCode.MethodNotAllowed) make.EnsureSuccessStatusCode();
-        // 两次上传都只操作随机文件，分别验证新建和覆盖。
-        await WithTempAsync(async probe =>
+
+        // 仅使用默认配置和随机文件名，不上传用户数据。
+        await WithTempAsync(".json", async probe =>
         {
-            await UploadAsync(probe, "{}", false);
-            if (!await ExistsAsync(probe)) throw new IOException("无法检测刚创建的 WebDAV 文件。");
-            string json = $"{{\"probe\":\"{Guid.NewGuid():N}\"}}";
-            await UploadAsync(probe, json, true);
-            if (await ReadAsync(probe) != json) throw new IOException("WebDAV 覆盖后内容不一致。");
+            var sample = new Preferences();
+            await UploadAsync(probe, sample.Export().ToJsonString(), null);
+            var current = await InspectAsync(probe) ?? throw new IOException("找不到刚创建的测试文件。");
+            sample.Bindings = [0, 0];
+            await UploadAsync(probe, sample.Export().ToJsonString(), current);
             return false;
         });
     }
 
-    private async Task DeleteTempAsync(Uri temp)
+    public Task TransferAsync(string json, RemoteFile? current) => UploadAsync(File, json, current);
+
+    private async Task UploadAsync(Uri url, string json, RemoteFile? current)
     {
-        using var delete = await Send("DELETE", temp);
-        if (delete.StatusCode != HttpStatusCode.NotFound) delete.EnsureSuccessStatusCode();
+        if (current?.ETag != null)
+        {
+            await CommitAsync(url, json, current, null);
+        }
+        else
+        {
+            // 首次创建坚持使用 MOVE + Overwrite:F，坚果云会忽略 PUT 的 If-None-Match:*。
+            await WithTempAsync(".tmp", async temp =>
+            {
+                using var put = await Send("PUT", temp, json);
+                put.EnsureSuccessStatusCode();
+                if (await ReadAsync(temp) != json) throw new IOException("远程临时文件校验失败。");
+                return await CommitAsync(url, json, current, temp);
+            });
+        }
     }
 
-    public Task TransferAsync(string json, bool overwrite) => UploadAsync(File, json, overwrite);
-
-    private Task UploadAsync(Uri destination, string json, bool overwrite) => WithTempAsync(async temp =>
+    private async Task<bool> CommitAsync(Uri url, string json, RemoteFile? current, Uri? temp)
     {
-        using var put = await Send("PUT", temp, json);
-        put.EnsureSuccessStatusCode();
-        if (await ReadAsync(temp) != json) throw new IOException("远程文件校验失败。");
-        return await ReplaceAsync(temp, destination, overwrite, json);
-    });
+        _token.ThrowIfCancellationRequested();
+        bool moved = false;
+        try
+        {
+            using var result = temp == null
+                ? await Send("PUT", url, json, match: current!.ETag)
+                : await Send("MOVE", temp, destination: url, overwrite: current != null);
+            if (result.StatusCode == HttpStatusCode.PreconditionFailed ||
+                (current == null && result.StatusCode == HttpStatusCode.Conflict))
+                throw new IOException("云端文件已变化，请重新确认后再上传。");
+            if (result.StatusCode == HttpStatusCode.Conflict)
+                throw new IOException("服务器拒绝覆盖，请检查目录和写入权限。");
+            result.EnsureSuccessStatusCode();
+            moved = temp != null && result.StatusCode is HttpStatusCode.Created or HttpStatusCode.NoContent;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException { StatusCode: null or HttpStatusCode.NotFound })
+        {
+            // 响应丢失时服务端可能已提交，不能直接重发覆盖请求。
+        }
 
-    // 仅在 MOVE 明确成功、源文件已移走时省略删除。
-    private async Task WithTempAsync(Func<Uri, Task<bool>> operation)
+        string actual;
+        try
+        {
+            actual = await ReadAsync(url, verify: true);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            throw new IOException("无法确认上传结果，请检查云端备份后再试。", ex);
+        }
+        if (actual != json) throw new IOException("云端内容与本次上传不一致，请检查备份。");
+        return moved;
+    }
+
+    private async Task WithTempAsync(string extension, Func<Uri, Task<bool>> operation)
     {
-        var temp = new Uri(_directory, $"{Guid.NewGuid():N}.tmp");
-        bool moved;
+        var temp = new Uri(_directory, $"{Guid.NewGuid():N}{extension}");
+        bool moved = false;
+        Exception? failure = null;
         try
         {
             moved = await operation(temp);
         }
-        catch (Exception failure) when (failure is IOException or HttpRequestException or TaskCanceledException)
+        catch (Exception ex)
         {
-            try
-            {
-                await DeleteTempAsync(temp);
-            }
-            catch (Exception cleanup) when (cleanup is IOException or HttpRequestException or TaskCanceledException)
-            {
-                throw new IOException($"{failure.Message} 临时文件清理失败。", failure);
-            }
+            failure = ex;
             throw;
         }
-        if (!moved) await DeleteTempAsync(temp);
+        finally
+        {
+            if (!moved)
+            {
+                try
+                {
+                    using var delete = await Send("DELETE", temp, finish: true);
+                    if (delete.StatusCode != HttpStatusCode.NotFound) delete.EnsureSuccessStatusCode();
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+                {
+                    throw new IOException($"{failure?.Message} 临时文件清理失败：{temp.Segments[^1]}。", failure ?? ex);
+                }
+            }
+        }
     }
 }
