@@ -17,28 +17,25 @@ public sealed partial class QuickPanel : UserControl, IDisposable
     private readonly Window _host;
     private readonly Action _close;
     private readonly Preferences _settings;
-    private readonly WindowTarget _target;
+    private WindowTarget _target = null!;
     private readonly SizeFields _fields;
-    private readonly CancellationTokenSource _lifetime = new();
-    private bool _busy;
+    private CancellationTokenSource? _pending;
 
-    internal QuickPanel(Window host, Preferences settings, WindowTarget target, Action close)
+    internal QuickPanel(Window host, Preferences settings, Action close)
     {
         _host = host;
         _close = close;
         InitializeComponent();
         _settings = settings;
-        _target = target;
-        var size = target.Size;
-        Identity.Content = WindowPicker.Identity(target.Match, $"当前尺寸　{size.Width} × {size.Height}");
-        Process.Content = target.Match.Process;
-        ClassName.Content = target.Match.ClassName;
-        _fields = new SizeFields(size.Width, size.Height, AddSteps);
+        _fields = new SizeFields(0, 0, AddSteps);
         Input.Children.Add(_fields);
         RenderPresets();
-        UpdateListLabel();
         settings.PresetsChanged += RenderPresets;
         _host.Activated += OnActivated;
+        var presenter = (OverlappedPresenter)_host.AppWindow.Presenter;
+        presenter.IsAlwaysOnTop = true;
+        presenter.IsMinimizable = presenter.IsMaximizable = presenter.IsResizable = false;
+        _host.AppWindow.IsShownInSwitchers = false;
     }
 
     private void OnActivated(object sender, WindowActivatedEventArgs args) => UpdateListLabel();
@@ -47,25 +44,50 @@ public sealed partial class QuickPanel : UserControl, IDisposable
     {
         _settings.PresetsChanged -= RenderPresets;
         _host.Activated -= OnActivated;
-        _lifetime.Cancel();
         Presets.Children.Clear();
     }
 
-    internal void ShowAtTarget()
+    internal void CancelPending()
     {
-        var presenter = (OverlappedPresenter)_host.AppWindow.Presenter;
-        presenter.IsAlwaysOnTop = true;
-        presenter.IsMinimizable = presenter.IsMaximizable = presenter.IsResizable = false;
-        _host.AppWindow.IsShownInSwitchers = false;
+        _pending?.Cancel();
+        _pending = null;
+    }
+
+    internal void ShowAtTarget(WindowTarget target)
+    {
+        var size = target.Size;
+        if (_target == null || _target.Size != size || _target.Match.Process != target.Match.Process ||
+            _target.Match.Name != target.Match.Name || !_target.Match.Icon.AsSpan().SequenceEqual(target.Match.Icon))
+        {
+            Identity.Content = WindowPicker.Identity(target.Match, $"当前尺寸　{size.Width} × {size.Height}");
+        }
+        _target = target;
+        Process.Content = target.Match.Process;
+        ClassName.Content = target.Match.ClassName;
+        CopyHint.Text = "单击上方内容即可复制";
+        Hint.Visibility = Visibility.Collapsed;
+        _fields.WidthBox.Text = size.Width.ToString();
+        _fields.HeightBox.Text = size.Height.ToString();
+        Root.ChangeView(null, 0, null, true);
+        UpdateListLabel();
         var work = WindowController.WorkArea(_target.Handle);
-        _host.AppWindow.Move(new PointInt32(work.X, work.Y));
-        PanelContent.Loaded += SizeToContent;
+        // 只有跨屏时才先移动宿主，以便按目标屏的 DPI 测量。
+        if (work != WindowController.WorkArea(WinRT.Interop.WindowNative.GetWindowHandle(_host)))
+            _host.AppWindow.Move(new PointInt32(work.X, work.Y));
+        if (PanelContent.IsLoaded) SizeToContent();
+        else PanelContent.Loaded += OnLoaded;
         _host.Activate();
         _fields.WidthBox.Focus(FocusState.Programmatic);
         _fields.WidthBox.SelectAll();
     }
 
-    private void SizeToContent(object sender, RoutedEventArgs args)
+    private void OnLoaded(object sender, RoutedEventArgs args)
+    {
+        PanelContent.Loaded -= OnLoaded;
+        SizeToContent();
+    }
+
+    private void SizeToContent()
     {
         var work = WindowController.WorkArea(_target.Handle);
         double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
@@ -203,9 +225,11 @@ public sealed partial class QuickPanel : UserControl, IDisposable
 
     private async Task ApplyAsync(Preset preset, bool saveRule = false)
     {
-        if (!_busy)
+        if (_pending == null)
         {
-            _busy = true;
+            // 关闭后即使立刻重开，旧操作也不能影响新目标。
+            using var pending = new CancellationTokenSource();
+            _pending = pending;
             var app = _target.Match;
             var rules = _settings.Rules;
             SizeRule? FindRule() => rules.FirstOrDefault(r => r.Target.Matches(app.Process, app.ClassName));
@@ -223,11 +247,11 @@ public sealed partial class QuickPanel : UserControl, IDisposable
                 confirmed = await dialog.ShowAsync() == ContentDialogResult.Primary;
             }
 
-            if (confirmed && !_lifetime.IsCancellationRequested)
+            if (confirmed && !pending.IsCancellationRequested)
             {
                 // 先确认目标窗口接受了尺寸，再写入自动规则。
-                bool success = await WindowController.ResizeAsync(_target, preset, _settings.CenterAfterResize, _lifetime.Token);
-                if (!_lifetime.IsCancellationRequested)
+                bool success = await WindowController.ResizeAsync(_target, preset, _settings.CenterAfterResize, pending.Token);
+                if (!pending.IsCancellationRequested)
                 {
                     if (!_target.Exists)
                     {
@@ -251,7 +275,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
                     }
                 }
             }
-            _busy = false;
+            if (_pending == pending) _pending = null;
         }
     }
 

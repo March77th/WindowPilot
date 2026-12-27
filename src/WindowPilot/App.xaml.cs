@@ -152,7 +152,11 @@ public partial class App : Application
 
     private void ReleaseView(Window host)
     {
-        if (host == _panel) _panelTarget = 0;
+        if (host.Content is QuickPanel panel)
+        {
+            _panelTarget = 0;
+            panel.CancelPending();
+        }
         // 弹出层属于宿主的 XamlRoot，单独卸载页面不会关闭它们。
         foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(host.Content.XamlRoot))
         {
@@ -160,14 +164,13 @@ public partial class App : Application
             else popup.IsOpen = false;
         }
         host.AppWindow.Hide();
-        // 复用导航框架，关闭时只释放当前设置页。
-        if (!_quitting && host.Content is MainWindow settings)
-            settings.ReleasePage();
-        else
+        if (_quitting)
         {
             ((IDisposable)host.Content).Dispose();
             host.Content = null;
         }
+        else if (host.Content is MainWindow settings)
+            settings.ReleasePage();
     }
 
     private void ShowSettings()
@@ -201,7 +204,7 @@ public partial class App : Application
 
     private async Task OpenPanelAsync()
     {
-        if (_panel?.Content != null)
+        if (_panel?.AppWindow.IsVisible == true)
         {
             _panel.Activate();
         }
@@ -213,10 +216,12 @@ public partial class App : Application
             var target = await Task.Run(() => WindowCatalog.ReadAsync(hwnd));
             if (_panelTarget == hwnd && target is { Exists: true } && WindowController.IsApplication(hwnd, manual: true))
             {
-                _panel ??= CreateHost("快捷尺寸面板");
-                var view = new QuickPanel(_panel, _preferences, target, () => ReleaseView(_panel));
-                _panel.Content = view;
-                view.ShowAtTarget();
+                if (_panel == null)
+                {
+                    _panel = CreateHost("快捷尺寸面板");
+                    _panel.Content = new QuickPanel(_panel, _preferences, () => ReleaseView(_panel));
+                }
+                ((QuickPanel)_panel.Content).ShowAtTarget(target);
             }
             else if (_panelTarget == hwnd)
             {
