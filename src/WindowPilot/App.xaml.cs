@@ -22,7 +22,7 @@ public partial class App : Application
     private bool _resetting;
     private nint _panelTarget;
     private WindowMonitor? _monitor;
-    private readonly Preferences _preferences = new();
+    private Preferences _preferences = null!;
 
     public App()
     {
@@ -82,7 +82,7 @@ public partial class App : Application
         }
         else if (error != 183) // ERROR_ALREADY_EXISTS
         {
-            _preferences.Load();
+            _preferences = Preferences.Load();
             _preferences.LoginWarning = startupError;
             try
             {
@@ -123,6 +123,8 @@ public partial class App : Application
         if (_preferences.FirstLaunch || _preferences.Error != null)
         {
             ShowSettings();
+            if (_preferences.RecoveredFile is string file)
+                _tray.Notify($"配置损坏，已恢复默认设置。原文件已保留为 {file}。");
         }
         else if (_tray.Hotkeys.Warning != null)
         {
@@ -158,11 +160,14 @@ public partial class App : Application
             else popup.IsOpen = false;
         }
         host.AppWindow.Hide();
-        ((IDisposable)host.Content).Dispose();
-        host.Content = null;
-        Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(
-            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-            () => GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false));
+        // 复用导航框架，关闭时只释放当前设置页。
+        if (!_quitting && host.Content is MainWindow settings)
+            settings.ReleasePage();
+        else
+        {
+            ((IDisposable)host.Content).Dispose();
+            host.Content = null;
+        }
     }
 
     private void ShowSettings()

@@ -25,13 +25,6 @@ public sealed partial class MainWindow : UserControl, IDisposable
         var combo = new ComboBox { Width = 0, Height = 0, IsHitTestVisible = false };
         combo.Loaded += (_, _) => Root.Children.Remove(combo);
         Root.Children.Add(combo);
-        _host.Activated += OnActivated;
-
-        UpdateWarning();
-
-        Navigation.SelectedItem = Navigation.MenuItems.Concat(Navigation.FooterMenuItems)
-            .OfType<NavigationViewItem>().FirstOrDefault(item => item.Tag is string page && page == preferences.Page)
-            ?? Navigation.MenuItems[0];
     }
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
@@ -42,14 +35,19 @@ public sealed partial class MainWindow : UserControl, IDisposable
         }
     }
 
-    public void Dispose()
+    internal void ReleasePage()
     {
         _preferences.Save();
         _host.AppWindow.Changed -= TrackBounds;
         _host.Activated -= OnActivated;
-
-        Navigation.SelectionChanged -= OnSelectionChanged;
         PageHost.Content = null;
+        Navigation.SelectedItem = null;
+    }
+
+    public void Dispose()
+    {
+        if (PageHost.Content != null) ReleasePage();
+        Navigation.SelectionChanged -= OnSelectionChanged;
         Root.Children.Clear();
     }
 
@@ -83,6 +81,14 @@ public sealed partial class MainWindow : UserControl, IDisposable
     internal void BringToFront()
     {
         bool firstShow = !_host.AppWindow.IsVisible;
+        if (firstShow)
+        {
+            _host.Activated += OnActivated;
+            UpdateWarning();
+            Navigation.SelectedItem = Navigation.MenuItems.Concat(Navigation.FooterMenuItems)
+                .OfType<NavigationViewItem>().FirstOrDefault(item => item.Tag is string page && page == _preferences.Page)
+                ?? Navigation.MenuItems[0];
+        }
         if (_host.AppWindow.Presenter is OverlappedPresenter presenter &&
             (presenter.State == OverlappedPresenterState.Minimized ||
              firstShow && presenter.State == OverlappedPresenterState.Maximized))

@@ -18,7 +18,7 @@ internal sealed partial class Preferences
         Environment.GetEnvironmentVariable("LOCALAPPDATA")!, "WindowPilot", "settings.json");
     private const int SchemaVersion = 2;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    private bool _readOnly;
+    private bool _skipSave;
     private string? _savedJson;
     public bool BackupBusy { get; set; }
 
@@ -34,10 +34,11 @@ internal sealed partial class Preferences
             throw new InvalidOperationException("无法清除保存的凭据，已恢复原设置。");
         }
         // 退出时各视图仍会调用 Save，不能写回旧配置。
-        _readOnly = true;
+        _skipSave = true;
     }
 
     public bool FirstLaunch { get; private set; }
+    public string? RecoveredFile { get; private set; }
     public string? Error { get; private set; }
     public string Page { get; set; } = "General";
     public WindowBounds? Bounds { get; set; }
@@ -63,7 +64,7 @@ internal sealed partial class Preferences
         if (!EqualityComparer<T>.Default.Equals(previous, value))
         {
             assign(value);
-            if (!Save() && !_readOnly)
+            if (!Save())
             {
                 assign(previous);
                 value = previous;
@@ -78,7 +79,7 @@ internal sealed partial class Preferences
         var previous = items.ToArray();
         edit(items);
         bool saved = Save();
-        if (!saved && !_readOnly)
+        if (!saved)
         {
             items.Clear();
             items.AddRange(previous);
@@ -116,40 +117,57 @@ internal sealed partial class Preferences
         return error;
     }
 
-    public void Load()
+    public static Preferences Load()
     {
-        FirstLaunch = !File.Exists(_path);
-        if (!FirstLaunch)
+        var settings = new Preferences();
+        string path = settings._path;
+        try
         {
+            string json = File.ReadAllText(path);
             try
             {
-                var data = JsonNode.Parse(File.ReadAllText(_path)) as JsonObject;
-                // 测试阶段不迁移旧版配置。
-                FirstLaunch = data?["schemaVersion"]?.GetValue<int>() < SchemaVersion;
-                if (!FirstLaunch)
+                var data = JsonNode.Parse(json, documentOptions: new() { AllowDuplicateProperties = false })
+                    as JsonObject ?? throw new JsonException();
+                int version = data["schemaVersion"]?.GetValue<int>() ?? throw new JsonException();
+                if (version < SchemaVersion)
                 {
-                    Parse(data);
-                    _savedJson = data!.ToJsonString(Json);
-                    Connection = data?["webDav"]?.Deserialize<DavConnection>(Json);
+                    settings.FirstLaunch = true;
+                }
+                else if (version > SchemaVersion)
+                {
+                    settings._skipSave = true;
+                    settings.Error = "配置由更高版本创建，已保留原文件。请使用对应版本打开。";
+                }
+                else
+                {
+                    settings.Parse(data);
+                    settings.Connection = data["webDav"]?.Deserialize<DavConnection>(Json);
+                    settings._savedJson = data.ToJsonString(Json);
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
             {
-                _readOnly = true;
-                Centering.Enabled = false;
-                Rules = [];
-                Error = "无法读取配置或版本不兼容。当前更改仅在本次运行期间生效，原文件已保留。";
+                // 丢弃已解析的部分字段，保留历次损坏文件。
+                string backup = Path.ChangeExtension(path, "corrupt.json");
+                for (int i = 1; File.Exists(backup); i++)
+                    backup = Path.ChangeExtension(path, $"corrupt.{i}.json");
+                File.Move(path, backup);
+                settings = new Preferences { FirstLaunch = true, RecoveredFile = Path.GetFileName(backup) };
             }
         }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            settings.FirstLaunch = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            settings = new Preferences { _skipSave = true, Error = "无法读取或保留配置文件，请检查文件占用和权限后重启。" };
+        }
+        return settings;
     }
 
-    private void Parse(JsonObject? data)
+    private void Parse(JsonObject data)
     {
-        if (data?["schemaVersion"]?.GetValue<int>() != SchemaVersion)
-        {
-            throw new JsonException();
-        }
-
         var keys = data["hotkeys"]?.Deserialize<int[]>(Json) ?? Hotkeys.Defaults;
         if (keys.Length != 2 || keys.Any(key => key != 0 && (key < 256 || key > 4095 || (key & 255) == 0)))
         {
@@ -187,7 +205,7 @@ internal sealed partial class Preferences
 
     public bool Save()
     {
-        if (!_readOnly)
+        if (!_skipSave)
         {
             var document = Export();
             document["webDav"] = JsonSerializer.SerializeToNode(Connection, Json);
