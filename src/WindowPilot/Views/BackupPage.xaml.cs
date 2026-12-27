@@ -153,12 +153,12 @@ public sealed partial class BackupPage : Page
         {
             dialog.IsPrimaryButtonEnabled = false;
             test.IsEnabled = address.IsEnabled = user.IsEnabled = password.IsEnabled = false;
-            result.Text = "正在验证目录读写和删除权限…";
+            result.Text = "正在用临时文件验证读写、移动、覆盖和删除权限…";
             try
             {
                 var dav = new WebDav(new(address.Text.Trim(), user.Text), password.Password);
                 await dav.TestAsync();
-                result.Text = "读写验证通过，将使用 WindowPilot/settings.json。";
+                result.Text = "新建、覆盖和清理验证通过，将使用 WindowPilot/settings.json。";
                 dialog.IsPrimaryButtonEnabled = true;
             }
             catch (Exception ex) when (Expected(ex))
