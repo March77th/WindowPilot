@@ -119,7 +119,8 @@ begin
   if (CurPageID = wpFinished) and not WizardSilent and WizardForm.RunList.Visible then begin
     Launch := WizardForm.RunList.Checked[0];
     Startup := WizardIsTaskSelected('startup');
-    // 两项均在核对账户后执行，避免 [Run] 再次启动。
+    // 先隐藏完成页，再取消 [Run] 的重复启动，避免勾选状态闪变。
+    WizardForm.Hide;
     WizardForm.RunList.Checked[0] := False;
     if Startup or Launch then begin
       try
