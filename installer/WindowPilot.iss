@@ -69,121 +69,21 @@ begin
   Result := Owner.Properties_.Item('Sid').Value;
 end;
 
-function DesktopSid(Wmi: Variant): String;
+function DesktopSid(var SameUser: Boolean): String;
 var
+  Locator, Wmi: Variant;
   ShellPID: Cardinal;
 begin
   if GetWindowThreadProcessId(GetShellWindow, ShellPID) = 0 then
     RaiseException('未识别当前交互用户。');
+  Locator := CreateOleObject('WbemScripting.SWbemLocator');
+  Wmi := Locator.ConnectServer('.', 'root\cimv2');
   Result := ProcessSid(Wmi, ShellPID);
+  SameUser := Result = ProcessSid(Wmi, GetCurrentProcessId);
 end;
-
-// 在加载目标目录的任何程序之前检查权限，与 LoginTask.CheckAccess 保持一致。
-type
-  TAceHeader = record
-    Kind, Flags: Byte;
-    Size: Word;
-    Mask: Cardinal;
-  end;
-
-function GetNamedSecurityInfo(Path: String; ObjectType, Info: Cardinal;
-  var Owner: NativeUInt; Group: NativeUInt; var Dacl: NativeUInt; Sacl: NativeUInt;
-  var Descriptor: NativeUInt): Cardinal;
-  external 'GetNamedSecurityInfoW@advapi32.dll stdcall';
-function GetAce(Acl: NativeUInt; Index: Cardinal; var Ace: NativeUInt): BOOL;
-  external 'GetAce@advapi32.dll stdcall';
-function IsWellKnownSid(Sid: NativeUInt; Kind: Integer): BOOL;
-  external 'IsWellKnownSid@advapi32.dll stdcall';
-function EqualSid(Left, Right: NativeUInt): BOOL;
-  external 'EqualSid@advapi32.dll stdcall';
-function ConvertStringSidToSid(Text: String; var Sid: NativeUInt): BOOL;
-  external 'ConvertStringSidToSidW@advapi32.dll stdcall';
-function LocalFree(Address: NativeUInt): NativeUInt;
-  external 'LocalFree@kernel32.dll stdcall';
-function FileAttributes(Path: String): Cardinal;
-  external 'GetFileAttributesW@kernel32.dll stdcall';
-procedure ReadAce(var Header: TAceHeader; Address, Size: NativeUInt);
-  external 'RtlMoveMemory@kernel32.dll stdcall';
-procedure ReadCount(var Count: Word; Address, Size: NativeUInt);
-  external 'RtlMoveMemory@kernel32.dll stdcall';
 
 var
   CanLaunch, RegisterOnly: Boolean;
-
-function Trusted(Sid, Installer: NativeUInt): Boolean;
-begin
-  // SYSTEM、Administrators 和 TrustedInstaller。
-  Result := IsWellKnownSid(Sid, 22) or IsWellKnownSid(Sid, 26) or EqualSid(Sid, Installer);
-end;
-
-procedure CheckAccess(Path: String; Installer: NativeUInt; Ancestor: Boolean);
-var
-  Owner, Dacl, Descriptor, Ace: NativeUInt;
-  Count: Word;
-  Header: TAceHeader;
-  I: Integer;
-  Forbidden: Cardinal;
-begin
-  // GENERIC_ALL、修改所有者和 DACL、删除对象或子项。非父目录另禁写入。
-  Forbidden := $100D0040;
-  if not Ancestor then Forbidden := Forbidden or $40000116;
-  if ((FileAttributes(Path) and $400) <> 0) or
-     (GetNamedSecurityInfo(Path, 1, 5, Owner, 0, Dacl, 0, Descriptor) <> 0) then
-    RaiseException('无法验证路径权限：' + Path);
-  try
-    if (Dacl = 0) or (Owner = 0) or not Trusted(Owner, Installer) then
-      RaiseException('目录或文件未受保护：' + Path);
-    // ACL.AceCount 在偏移 4 处，标准允许项的 SID 紧随 8 字节头部。
-    ReadCount(Count, Dacl + 4, 2);
-    for I := 0 to Integer(Count) - 1 do begin
-      if not GetAce(Dacl, I, Ace) then RaiseException('无法读取权限：' + Path);
-      ReadAce(Header, Ace, 8);
-      // 跳过拒绝项和仅继承项，只信任明确授予系统管理账户的写权限。
-      if (Header.Kind <> 1) and ((Header.Flags and 8) = 0) and
-         ((Header.Mask and Forbidden) <> 0) and
-         ((Header.Kind <> 0) or not Trusted(Ace + 8, Installer)) then
-        RaiseException('普通用户可能替换程序或依赖：' + Path);
-    end;
-  finally
-    LocalFree(Descriptor);
-  end;
-end;
-
-procedure CheckInstallDir;
-var
-  Installer: NativeUInt;
-  Dir, Parent, Name, Ext: String;
-  FileInfo: TFindRec;
-begin
-  if not ConvertStringSidToSid('S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', Installer) then
-    RaiseException('无法识别 TrustedInstaller。');
-  try
-    Dir := ExpandConstant('{app}');
-    Parent := Dir;
-    while Parent <> ExtractFileDir(Parent) do begin
-      Parent := ExtractFileDir(Parent);
-      CheckAccess(Parent, Installer, True);
-    end;
-    CheckAccess(Dir, Installer, False);
-    if not FindFirst(Dir + '\*', FileInfo) then RaiseException('无法读取程序目录。');
-    try
-      repeat
-        Name := Lowercase(FileInfo.Name);
-        Ext := ExtractFileExt(Name);
-        if (Name = 'windowpilot.exe') or (Ext = '.dll') or (Ext = '.pri') or
-           (Ext = '.manifest') or (Ext = '.config') or (Name = 'windowpilot.deps.json') or
-           (Name = 'windowpilot.runtimeconfig.json') or (Name = 'windowpilot.runtimeconfig.dev.json') then
-          CheckAccess(Dir + '\' + FileInfo.Name, Installer, False);
-      until not FindNext(FileInfo);
-    finally
-      FindClose(FileInfo);
-    end;
-    CheckAccess(Dir + '\Assets', Installer, False);
-    CheckAccess(Dir + '\Assets\AppIcon.ico', Installer, False);
-  finally
-    LocalFree(Installer);
-  end;
-end;
 
 function AllowLaunch: Boolean;
 begin
@@ -202,18 +102,14 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Locator, Wmi: Variant;
   Code: Integer;
 begin
   if (CurStep = ssPostInstall) and not WizardSilent then begin
     try
-      Locator := CreateOleObject('WbemScripting.SWbemLocator');
-      Wmi := Locator.ConnectServer('.', 'root\cimv2');
-      if DesktopSid(Wmi) <> ProcessSid(Wmi, GetCurrentProcessId) then
+      DesktopSid(CanLaunch);
+      if not CanLaunch then
         RaiseException('请使用当前登录账户的管理员权限启动 WindowPilot。');
-      CheckInstallDir;
       RegisterOnly := WizardIsTaskSelected('startup');
-      CanLaunch := True;
     except
       MsgBox('安装已完成，已跳过启动和自启设置。' + GetExceptionMessage, mbError, MB_OK);
     end;
@@ -292,16 +188,12 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Locator, Wmi: Variant;
   Sid: String;
   SameUser: Boolean;
 begin
   if CurUninstallStep = usUninstall then begin
     try
-      Locator := CreateOleObject('WbemScripting.SWbemLocator');
-      Wmi := Locator.ConnectServer('.', 'root\cimv2');
-      Sid := DesktopSid(Wmi);
-      SameUser := Sid = ProcessSid(Wmi, GetCurrentProcessId);
+      Sid := DesktopSid(SameUser);
     except
       NotifyCleanup('无法确认用户身份，已保留用户数据。' + GetExceptionMessage);
       Exit;

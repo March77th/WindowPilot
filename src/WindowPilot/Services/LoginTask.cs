@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Security.AccessControl;
 using System.Security.Principal;
 
 namespace WindowPilot.Services;
@@ -57,56 +56,6 @@ internal static class LoginTask
         return account.Translate(typeof(SecurityIdentifier)).Value == Sid;
     }
 
-    private static bool Trusted(SecurityIdentifier sid) => sid.Value is
-        "S-1-5-18" or "S-1-5-32-544" or "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
-
-    private static void CheckAccess(FileSystemInfo item, bool ancestor)
-    {
-        FileSystemSecurity security = item is DirectoryInfo directory ? directory.GetAccessControl() : ((FileInfo)item).GetAccessControl();
-        var forbidden = FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.Delete |
-            FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership | (FileSystemRights)0x10000000;
-        if (!ancestor)
-        {
-            forbidden |= FileSystemRights.Write | (FileSystemRights)0x40000000;
-        }
-        bool unsafeAccess = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
-            .Any(rule => rule.AccessControlType == AccessControlType.Allow &&
-                !rule.PropagationFlags.HasFlag(PropagationFlags.InheritOnly) && (rule.FileSystemRights & forbidden) != 0
-                && !Trusted((SecurityIdentifier)rule.IdentityReference));
-        if (unsafeAccess || !Trusted((SecurityIdentifier)security.GetOwner(typeof(SecurityIdentifier))!)
-            || item.Attributes.HasFlag(FileAttributes.ReparsePoint))
-        {
-            throw new InvalidOperationException("程序或依赖可被普通用户替换，请安装在受保护的目录后再开启自启。");
-        }
-    }
-
-    private static void EnsureProtected(string directory)
-    {
-        var folder = new DirectoryInfo(directory);
-        for (var parent = folder.Parent; parent != null; parent = parent.Parent)
-        {
-            CheckAccess(parent, true);
-        }
-        // 发布依赖平铺在程序目录；无关文档和数据子目录不参与提权判断。
-        CheckAccess(folder, false);
-        foreach (var file in folder.EnumerateFiles())
-        {
-            if (file.Extension.ToLowerInvariant() is ".dll" or ".pri" or ".manifest" or ".config" ||
-                file.Name.Equals("WindowPilot.exe", StringComparison.OrdinalIgnoreCase) ||
-                file.Name.ToLowerInvariant() is "windowpilot.deps.json" or "windowpilot.runtimeconfig.json" or "windowpilot.runtimeconfig.dev.json")
-            {
-                CheckAccess(file, false);
-            }
-        }
-        var assets = new DirectoryInfo(Path.Combine(directory, "Assets"));
-        if (assets.Exists)
-        {
-            CheckAccess(assets, false);
-            var icon = new FileInfo(Path.Combine(assets.FullName, "AppIcon.ico"));
-            if (icon.Exists) CheckAccess(icon, false);
-        }
-    }
-
     private static dynamic Connect()
     {
         dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true)!)!;
@@ -154,7 +103,6 @@ internal static class LoginTask
 
     private static void Write(bool enable)
     {
-        if (enable) EnsureProtected(AppContext.BaseDirectory);
         dynamic service = Connect();
         dynamic root = service.GetFolder(@"\");
         dynamic? current = Find(root);
