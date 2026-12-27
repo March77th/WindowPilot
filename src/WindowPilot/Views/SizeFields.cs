@@ -9,16 +9,18 @@ internal sealed class SizeFields : Grid
     public TextBox WidthBox { get; } = new() { Header = "宽度（像素）" };
     public TextBox HeightBox { get; } = new() { Header = "高度（像素）" };
 
-    public SizeFields(int width, int height)
+    public SizeFields(int width, int height, Func<TextBox, FrameworkElement>? wrap = null)
     {
         ColumnSpacing = 12;
         ColumnDefinitions.Add(new ColumnDefinition());
         ColumnDefinitions.Add(new ColumnDefinition());
         WidthBox.Text = width.ToString();
         HeightBox.Text = height.ToString();
-        SetColumn(HeightBox, 1);
-        Children.Add(WidthBox);
-        Children.Add(HeightBox);
+        var widthField = wrap?.Invoke(WidthBox) ?? WidthBox;
+        var heightField = wrap?.Invoke(HeightBox) ?? HeightBox;
+        SetColumn(heightField, 1);
+        Children.Add(widthField);
+        Children.Add(heightField);
     }
 
     public static int Read(TextBox box) =>

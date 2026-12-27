@@ -29,12 +29,16 @@
                 <TextBlock Text="自定义尺寸" FontWeight="SemiBold" />
                 <Grid x:Name="Input" />
             </StackPanel>
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                <Button Content="保存尺寸规则" Click="SaveRule" HorizontalAlignment="Stretch" />
-                <Button Grid.Column="1" x:Name="AddToList" Click="AddMatch" HorizontalAlignment="Stretch" />
-            </Grid>
+            <StackPanel Spacing="6">
+                <TextBlock Text="操作" FontWeight="SemiBold" />
+                <Button x:Name="AddToList" Click="AddMatch" HorizontalAlignment="Stretch" />
+            </StackPanel>
             <TextBlock x:Name="Hint" TextWrapping="Wrap" Visibility="Collapsed" />
-            <Button Content="应用" Click="Apply" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <Button x:Name="ApplyAndSave" Content="应用并保存" Click="Apply" HorizontalAlignment="Stretch"
+                        ToolTipService.ToolTip="应用当前尺寸并保存为窗口尺寸规则" />
+                <Button Grid.Column="1" Content="应用" Click="Apply" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

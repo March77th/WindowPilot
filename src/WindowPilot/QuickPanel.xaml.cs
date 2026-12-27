@@ -33,10 +33,8 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         Identity.Content = WindowPicker.Identity(target.Match, $"当前尺寸　{size.Width} × {size.Height}");
         Process.Content = target.Match.Process;
         ClassName.Content = target.Match.ClassName;
-        _fields = new SizeFields(size.Width, size.Height);
+        _fields = new SizeFields(size.Width, size.Height, AddSteps);
         Input.Children.Add(_fields);
-        AddSteps(_fields.WidthBox, 0);
-        AddSteps(_fields.HeightBox, 1);
         RenderPresets();
         UpdateListLabel();
         settings.PresetsChanged += RenderPresets;
@@ -117,22 +115,34 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         }
     }
 
-    private void AddSteps(TextBox box, int column)
+    private FrameworkElement AddSteps(TextBox box)
     {
-        if (column == 0)
-        {
-            _fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            _fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            _fields.RowSpacing = 6;
-        }
+        // 标题覆盖整组控件，输入框与两侧按钮等高。
+        var group = new StackPanel { Spacing = 6 };
+        group.Children.Add(new TextBlock { Text = (string)box.Header });
+        box.Header = null;
         var steps = new Grid { ColumnSpacing = 6 };
+        steps.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        steps.ColumnDefinitions.Add(new ColumnDefinition());
+        steps.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         foreach (int delta in new[] { -100, 100 })
         {
-            steps.ColumnDefinitions.Add(new ColumnDefinition());
-            var button = new Button { Content = delta > 0 ? "+100" : "−100", HorizontalAlignment = HorizontalAlignment.Stretch };
+            var button = new Button
+            {
+                Content = delta > 0 ? "+" : "−",
+                Width = 32,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Stretch
+            };
             button.Click += (_, _) =>
             {
-                long value = SizeFields.Read(box) + (long)delta;
+                long current = SizeFields.Read(box);
+                long value = current - current % 100;
+                // 非整百时减号直接取下方整百，加号始终取下一档。
+                if (delta > 0 || value == current)
+                {
+                    value += delta;
+                }
                 if (value is > 0 and <= int.MaxValue)
                 {
                     box.Text = value.ToString();
@@ -142,12 +152,13 @@ public sealed partial class QuickPanel : UserControl, IDisposable
                     ShowHint("调整后的尺寸必须是正整数。");
                 }
             };
-            Grid.SetColumn(button, steps.Children.Count);
+            Grid.SetColumn(button, delta > 0 ? 2 : 0);
             steps.Children.Add(button);
         }
-        Grid.SetRow(steps, 1);
-        Grid.SetColumn(steps, column);
-        _fields.Children.Add(steps);
+        Grid.SetColumn(box, 1);
+        steps.Children.Add(box);
+        group.Children.Add(steps);
+        return group;
     }
 
     private void Copy(object sender, RoutedEventArgs args)
@@ -182,7 +193,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
     {
         if (_fields.Valid)
         {
-            await ApplyAsync(new(_fields.PixelWidth, _fields.PixelHeight));
+            await ApplyAsync(new(_fields.PixelWidth, _fields.PixelHeight), ReferenceEquals(sender, ApplyAndSave));
         }
         else
         {
@@ -190,25 +201,68 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         }
     }
 
-    private async Task ApplyAsync(Preset preset)
+    private async Task ApplyAsync(Preset preset, bool saveRule = false)
     {
         if (!_busy)
         {
             _busy = true;
-            bool success = await WindowController.ResizeAsync(_target, preset, _settings.CenterAfterResize, _lifetime.Token);
-            if (!_lifetime.IsCancellationRequested)
+            var app = _target.Match;
+            var rules = _settings.Rules;
+            SizeRule? FindRule() => rules.FirstOrDefault(r => r.Target.Matches(app.Process, app.ClassName));
+            var existing = saveRule ? FindRule() : null;
+            bool confirmed = true;
+            if (existing != null)
             {
-                if (success || !_target.Exists)
+                var dialog = new ContentDialog
                 {
-                    _close();
-                }
-                else
+                    Title = "更新已有尺寸规则？",
+                    Content = $"应用 {preset.Width} × {preset.Height} 并更新规则，保留原备注和启用状态。",
+                    PrimaryButtonText = "应用并更新", CloseButtonText = "取消",
+                    RequestedTheme = Root.ActualTheme, XamlRoot = Root.XamlRoot
+                };
+                confirmed = await dialog.ShowAsync() == ContentDialogResult.Primary;
+            }
+
+            if (confirmed && !_lifetime.IsCancellationRequested)
+            {
+                // 先确认目标窗口接受了尺寸，再写入自动规则。
+                bool success = await WindowController.ResizeAsync(_target, preset, _settings.CenterAfterResize, _lifetime.Token);
+                if (!_lifetime.IsCancellationRequested)
                 {
-                    ShowHint("未能调整到指定尺寸，请检查窗口限制或应用权限。");
-                    _busy = false;
+                    if (!_target.Exists)
+                    {
+                        _close();
+                    }
+                    else if (!success)
+                    {
+                        ShowHint("未能调整到指定尺寸，请检查窗口限制或应用权限。");
+                    }
+                    else if (saveRule && (rules != _settings.Rules || existing != FindRule()))
+                    {
+                        ShowHint("尺寸已应用，但规则已更改，请重新保存。");
+                    }
+                    else if (saveRule && !SaveRule(preset, existing))
+                    {
+                        ShowHint($"尺寸已应用，但规则未保存。{_settings.Error}");
+                    }
+                    else
+                    {
+                        _close();
+                    }
                 }
             }
+            _busy = false;
         }
+    }
+
+    private bool SaveRule(Preset preset, SizeRule? existing)
+    {
+        var rule = new SizeRule(existing?.Target ?? _target.Match, preset.Width, preset.Height, Enabled: existing?.Enabled ?? true);
+        return _settings.EditList(_settings.Rules, items =>
+        {
+            if (existing == null) items.Add(rule);
+            else items[items.IndexOf(existing)] = rule;
+        });
     }
 
     private void AddMatch(object sender, RoutedEventArgs args)
@@ -222,47 +276,6 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         else
         {
             ShowHint(_settings.EditList(list, items => items.Add(app)) ? "已加入名单。" : _settings.Error!);
-        }
-    }
-
-    private async void SaveRule(object sender, RoutedEventArgs args)
-    {
-        if (!_fields.Valid)
-        {
-            ShowHint("宽度和高度必须是正整数。");
-        }
-        else
-        {
-            var app = _target.Match;
-            var rules = _settings.Rules;
-            var existing = rules.FirstOrDefault(r => r.Target.Matches(app.Process, app.ClassName));
-            var size = new SizeRule(app, _fields.PixelWidth, _fields.PixelHeight);
-            bool save = existing == null;
-            if (existing != null)
-            {
-                var dialog = new ContentDialog
-                {
-                    Title = "更新已有尺寸规则？", Content = $"改为 {size.Width} × {size.Height}，保留原备注和启用状态。",
-                    PrimaryButtonText = "更新", CloseButtonText = "取消", RequestedTheme = Root.ActualTheme, XamlRoot = Root.XamlRoot
-                };
-                save = await dialog.ShowAsync() == ContentDialogResult.Primary;
-            }
-            if (save && !_lifetime.IsCancellationRequested && _target.Exists)
-            {
-                if (rules != _settings.Rules || (existing != null && !rules.Contains(existing)))
-                {
-                    ShowHint("规则已更改，请重新保存。");
-                }
-                else
-                {
-                    bool saved = _settings.EditList(rules, items =>
-                    {
-                        if (existing == null) items.Add(size);
-                        else items[items.IndexOf(existing)] = size with { Target = existing.Target, Enabled = existing.Enabled };
-                    });
-                    ShowHint(saved ? "尺寸规则已保存。" : _settings.Error!);
-                }
-            }
         }
     }
 }
