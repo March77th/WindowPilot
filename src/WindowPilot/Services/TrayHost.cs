@@ -7,6 +7,7 @@ namespace WindowPilot.Services;
 internal sealed class TrayHost : IDisposable
 {
     private static readonly uint ShowMessage = RegisterWindowMessage("WindowPilot.ShowSettings");
+    private static readonly uint QuitMessage = RegisterWindowMessage("WindowPilot.QuitForUninstall");
     private readonly uint _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     // 不激活宿主，保留 WinUI 消息循环及接收广播所需的顶层 HWND。
     private readonly Window _host = new();
@@ -67,6 +68,10 @@ internal sealed class TrayHost : IDisposable
         if (message == 0x0312) // WM_HOTKEY
         {
             Hotkeys.Dispatch((int)wParam);
+        }
+        else if (message == QuitMessage)
+        {
+            _host.DispatcherQueue.TryEnqueue(() => _quit());
         }
         else if (message == _taskbarCreated)
         {

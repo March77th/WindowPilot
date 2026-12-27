@@ -12,7 +12,7 @@ DefaultDirName={autopf}\WindowPilot
 DisableDirPage=no
 DefaultGroupName=WindowPilot
 DisableProgramGroupPage=no
-AllowNoIcons=yes
+AllowNoIcons=no
 UninstallDisplayIcon={app}\WindowPilot.exe
 WizardStyle=modern
 OutputDir=..\artifacts\installer
@@ -56,6 +56,8 @@ function GetWindowThreadProcessId(Window: HWND; var ProcessID: Cardinal): Cardin
   external 'GetWindowThreadProcessId@user32.dll stdcall';
 function GetCurrentProcessId: Cardinal;
   external 'GetCurrentProcessId@kernel32.dll stdcall';
+function RegisterWindowMessage(Name: String): Cardinal;
+  external 'RegisterWindowMessageW@user32.dll stdcall';
 function CredDelete(Target: String; CredentialType, Flags: Cardinal): BOOL;
   external 'CredDeleteW@advapi32.dll stdcall';
 
@@ -162,30 +164,70 @@ begin
     MsgBox(Text, mbInformation, MB_OK);
 end;
 
+procedure CloseResident(const Sid: String);
+var
+  Name: String;
+  Window: HWND;
+  I: Integer;
+begin
+  // 先让设置窗口完成最后一次保存，再删除配置。
+  Name := 'WindowPilot.' + Sid;
+  if CheckForMutexes('Local\' + Name) then begin
+    Window := FindWindowByWindowName(Name);
+    if Window <> 0 then
+      PostMessage(Window, RegisterWindowMessage('WindowPilot.QuitForUninstall'), 0, 0);
+    for I := 1 to 50 do begin
+      if not CheckForMutexes('Local\' + Name) then Exit;
+      Sleep(100);
+    end;
+    NotifyCleanup('WindowPilot 仍在运行，请完成当前操作并退出程序后再卸载。');
+    Abort;
+  end;
+end;
+
+procedure RemoveSettings;
+var
+  Dir, Config: String;
+begin
+  Dir := ExpandConstant('{localappdata}\WindowPilot');
+  Config := Dir + '\settings.json';
+  // 只删除程序写入的文件，保留用户自行导出的备份。
+  DeleteFile(Config + '.tmp');
+  DeleteFile(Config);
+  if FileExists(Config) or FileExists(Config + '.tmp') then
+    NotifyCleanup('未能完全清除本地设置，请检查 ' + Dir)
+  else
+    RemoveDir(Dir);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Locator, Wmi: Variant;
   Sid: String;
+  SameUser: Boolean;
 begin
   if CurUninstallStep = usUninstall then begin
     try
       Locator := CreateOleObject('WbemScripting.SWbemLocator');
       Wmi := Locator.ConnectServer('.', 'root\cimv2');
       Sid := DesktopSid(Wmi);
-      try
-        RemoveLoginTask(Sid);
-      except
-        NotifyCleanup('无法删除当前用户的登录任务。' + GetExceptionMessage);
-      end;
-      // 只在卸载进程与登录用户同账户时删除 WebDAV 凭据。
-      if Sid = ProcessSid(Wmi, GetCurrentProcessId) then begin
-        if not CredDelete('WindowPilot/WebDAV', 1, 0) then
-          if DLLGetLastError <> 1168 then
-            NotifyCleanup('未能移除 WebDAV 凭据。');
-      end else
-        NotifyCleanup('卸载授权账户与登录用户不同。请登录原账户后在凭据管理器中移除 WindowPilot/WebDAV。');
+      SameUser := Sid = ProcessSid(Wmi, GetCurrentProcessId);
     except
       NotifyCleanup('无法确认用户身份，已保留用户数据。' + GetExceptionMessage);
+      Exit;
     end;
+    CloseResident(Sid);
+    try
+      RemoveLoginTask(Sid);
+    except
+      NotifyCleanup('无法删除当前用户的登录任务。' + GetExceptionMessage);
+    end;
+    if SameUser then begin
+      RemoveSettings;
+      if not CredDelete('WindowPilot/WebDAV', 1, 0) then
+        if DLLGetLastError <> 1168 then
+          NotifyCleanup('未能移除 WebDAV 凭据。');
+    end else
+      NotifyCleanup('卸载授权账户与登录用户不同。请在原账户下清除本地设置和 WindowPilot/WebDAV 凭据。');
   end;
 end;
