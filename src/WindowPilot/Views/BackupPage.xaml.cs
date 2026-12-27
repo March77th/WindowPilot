@@ -67,12 +67,6 @@ public sealed partial class BackupPage : Page
         }
     }
 
-    private ContentDialog Dialog(string title, object content, string primary) => new()
-    {
-        XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = title, Content = content,
-        PrimaryButtonText = primary, CloseButtonText = "取消"
-    };
-
     private static bool Expected(Exception ex) => ex is IOException or UnauthorizedAccessException or
         COMException or FormatException or HttpRequestException or OperationCanceledException or System.Xml.XmlException or Win32Exception or
         InvalidOperationException or ArgumentException or JsonException;
@@ -175,7 +169,7 @@ public sealed partial class BackupPage : Page
                 (next.Display switch { "original" => "窗口所在显示器", "primary" => "主显示器", "cursor" => "鼠标所在显示器", _ => next.Display }),
             TextWrapping = TextWrapping.Wrap
         });
-        bool accepted = await Dialog("恢复设置", content, "确认恢复").ShowAsync() == ContentDialogResult.Primary;
+        bool accepted = await AppDialog.Create(this, "恢复设置", content, "确认恢复").ShowAsync() == ContentDialogResult.Secondary;
         if (accepted)
         {
             _settings.Restore(next, mode.SelectedIndex == 1, machine.IsChecked == true, _hotkeys);
@@ -219,11 +213,11 @@ public sealed partial class BackupPage : Page
         var test = new Button { Content = "测试连接" };
         var result = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 420 };
         var content = new StackPanel { Spacing = 10, Children = { address, user, password, test, result } };
-        var dialog = Dialog("WebDAV 连接", content, "保存");
-        dialog.IsPrimaryButtonEnabled = false;
+        var dialog = AppDialog.Create(this, "WebDAV 连接", content, "保存");
+        dialog.IsSecondaryButtonEnabled = false;
         void Invalidate()
         {
-            dialog.IsPrimaryButtonEnabled = false;
+            dialog.IsSecondaryButtonEnabled = false;
             result.Text = address.Text.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                 ? "HTTP 不加密连接，建议使用 HTTPS。" : "";
         }
@@ -242,7 +236,7 @@ public sealed partial class BackupPage : Page
         };
         test.Click += async (_, _) =>
         {
-            dialog.IsPrimaryButtonEnabled = false;
+            dialog.IsSecondaryButtonEnabled = false;
             test.IsEnabled = address.IsEnabled = user.IsEnabled = password.IsEnabled = false;
             using var cancellation = new CancellationTokenSource();
             testing = cancellation;
@@ -253,7 +247,7 @@ public sealed partial class BackupPage : Page
                 await dav.TestAsync();
                 cancellation.Token.ThrowIfCancellationRequested();
                 result.Text = "新建、覆盖和清理验证通过，将使用 WindowPilot/settings.json。";
-                dialog.IsPrimaryButtonEnabled = true;
+                dialog.IsSecondaryButtonEnabled = true;
             }
             catch (Exception ex) when (Expected(ex))
             {
@@ -265,7 +259,7 @@ public sealed partial class BackupPage : Page
                 test.IsEnabled = address.IsEnabled = user.IsEnabled = password.IsEnabled = true;
             }
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
         {
             SaveConnection(new DavConnection(address.Text.Trim(), user.Text), password.Password);
             Report("连接已保存。");
@@ -313,7 +307,7 @@ public sealed partial class BackupPage : Page
     private async void Upload(object sender, RoutedEventArgs args) => await Transfer("正在检查云端备份…", async dav =>
     {
         var current = await dav.InspectAsync();
-        if (current == null || await Dialog("覆盖云端备份？", "云端仅保留一份设置，原文件将被替换。", "覆盖").ShowAsync() == ContentDialogResult.Primary)
+        if (current == null || await AppDialog.Create(this, "覆盖云端备份？", "云端仅保留一份设置，原文件将被替换。", "覆盖").ShowAsync() == ContentDialogResult.Secondary)
         {
             Stage.Text = "正在上传并校验备份…";
             await dav.TransferAsync(_settings.Export().ToJsonString(), current);
@@ -329,7 +323,7 @@ public sealed partial class BackupPage : Page
 
     private async void Disconnect(object sender, RoutedEventArgs args) => await RunAsync(async () =>
     {
-        if (await Dialog("断开 WebDAV？", "移除本机连接和保存的凭据，保留云端备份。", "断开").ShowAsync() == ContentDialogResult.Primary)
+        if (await AppDialog.Create(this, "断开 WebDAV？", "移除本机连接和保存的凭据，保留云端备份。", "断开").ShowAsync() == ContentDialogResult.Secondary)
         {
             SaveConnection(null);
             Report("已断开连接。");

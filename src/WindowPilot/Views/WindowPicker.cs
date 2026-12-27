@@ -49,17 +49,13 @@ internal static class WindowPicker
         var size = owner.XamlRoot.Size;
         var list = new ListView
         {
-            Width = Math.Clamp(size.Width - 82, 270, 498),
+            Width = Math.Clamp(size.Width - 82, 270, 480),
             Height = Math.Clamp(size.Height - 248, 100, 360)
         };
         var refresh = new Button { Content = "刷新" };
         var content = new StackPanel { Spacing = 8, Children = { refresh, list } };
-        var dialog = new ContentDialog
-        {
-            Title = "选择窗口", Content = content, XamlRoot = owner.XamlRoot, RequestedTheme = owner.ActualTheme,
-            PrimaryButtonText = "取消", SecondaryButtonText = "选择",
-            DefaultButton = ContentDialogButton.Secondary, IsSecondaryButtonEnabled = false
-        };
+        var dialog = AppDialog.Create(owner, "选择窗口", content, "选择");
+        dialog.IsSecondaryButtonEnabled = false;
         WindowTarget? selected = null;
         async Task Refresh()
         {

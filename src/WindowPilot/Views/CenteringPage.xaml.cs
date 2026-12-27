@@ -195,16 +195,12 @@ public sealed partial class CenteringPage : Page
         }
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         content.Children.Add(error);
-        var dialog = new ContentDialog
-        {
-            Title = _rules ? "窗口尺寸规则" : "名单备注", Content = content,
-            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, PrimaryButtonText = "保存", CloseButtonText = "取消"
-        };
+        var dialog = AppDialog.Create(this, _rules ? "窗口尺寸规则" : "名单备注", content, "保存");
         if (_rules)
         {
             dialog.Resources["ContentDialogMinWidth"] = 380d;
         }
-        dialog.PrimaryButtonClick += (_, args) =>
+        dialog.SecondaryButtonClick += (_, args) =>
         {
             // 覆盖导入可能包含相同条目，编辑时定位原对象。
             bool stale = target != null
@@ -226,7 +222,7 @@ public sealed partial class CenteringPage : Page
                 args.Cancel = true;
             }
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
         {
             var updated = app with { Note = note.Text };
             if (_rules)

@@ -107,12 +107,7 @@ public sealed partial class PanelPage : Page
         content.Children.Add(fields);
         content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { locked, ratio } });
         content.Children.Add(error);
-        var dialog = new ContentDialog
-        {
-            Title = original == null ? "添加常用尺寸" : "编辑常用尺寸", XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
-            Content = content, PrimaryButtonText = "取消", SecondaryButtonText = "保存",
-            DefaultButton = ContentDialogButton.Secondary
-        };
+        var dialog = AppDialog.Create(this, original == null ? "添加常用尺寸" : "编辑常用尺寸", content, "保存");
         dialog.SecondaryButtonClick += (_, e) =>
         {
             var value = new Preset(fields.PixelWidth, fields.PixelHeight);
