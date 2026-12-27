@@ -48,6 +48,9 @@ Name: "{commondesktop}\WindowPilot"; Filename: "{app}\WindowPilot.exe"; WorkingD
 Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Description: "立即启动 WindowPilot"; Parameters: "{code:LaunchArgs}"; Flags: postinstall nowait runascurrentuser; Check: AllowLaunch; BeforeInstall: BeforeLaunch
 
 [Code]
+const
+  ResidentBusy = 'WindowPilot 仍在运行，请退出后重试。';
+
 function GetShellWindow: HWND;
   external 'GetShellWindow@user32.dll stdcall';
 function GetWindowThreadProcessId(Window: HWND; var ProcessID: Cardinal): Cardinal;
@@ -153,25 +156,41 @@ begin
     MsgBox(Text, mbInformation, MB_OK);
 end;
 
-procedure CloseResident(const Sid: String);
+function CloseResident(const Sid: String): Boolean;
 var
   Name: String;
   Window: HWND;
   I: Integer;
 begin
-  // 先让设置窗口完成最后一次保存，再删除配置。
+  Result := True;
   Name := 'WindowPilot.' + Sid;
   if CheckForMutexes('Local\' + Name) then begin
     Window := FindWindowByWindowName(Name);
     if Window <> 0 then
       PostMessage(Window, RegisterWindowMessage('WindowPilot.QuitForUninstall'), 0, 0);
     for I := 1 to 50 do begin
-      if not CheckForMutexes('Local\' + Name) then Exit;
       Sleep(100);
+      if not CheckForMutexes('Local\' + Name) then Exit;
     end;
-    NotifyCleanup('WindowPilot 仍在运行，请完成当前操作并退出程序后再卸载。');
-    Abort;
+    Result := False;
   end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Sid: String;
+  SameUser: Boolean;
+begin
+  Result := '';
+  try
+    Sid := DesktopSid(SameUser);
+  except
+    // 无法识别桌面用户时，保留安装器原生的文件占用检查。
+    Log(GetExceptionMessage);
+    Exit;
+  end;
+  if not CloseResident(Sid) then
+    Result := ResidentBusy;
 end;
 
 procedure RemoveSettings;
@@ -201,7 +220,10 @@ begin
       NotifyCleanup('无法确认用户身份，已保留用户数据。' + GetExceptionMessage);
       Exit;
     end;
-    CloseResident(Sid);
+    if not CloseResident(Sid) then begin
+      NotifyCleanup(ResidentBusy);
+      Abort;
+    end;
     try
       RemoveLoginTask(Sid);
     except
