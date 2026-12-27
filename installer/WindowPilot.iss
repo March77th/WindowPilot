@@ -13,6 +13,7 @@ DisableDirPage=no
 DefaultGroupName=WindowPilot
 DisableProgramGroupPage=no
 AllowNoIcons=no
+SetupIconFile={#SourceRoot}\Assets\AppIcon.ico
 UninstallDisplayIcon={app}\WindowPilot.exe
 WizardStyle=modern
 OutputDir=..\artifacts\installer
