@@ -2,8 +2,10 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using Microsoft.Win32.TaskScheduler;
 using Windows.Win32;
 using Windows.Win32.System.RemoteDesktop;
+using Task = System.Threading.Tasks.Task;
 
 namespace WindowPilot.Services;
 
@@ -16,7 +18,6 @@ internal static class LoginTask
     private const string Name = "WindowPilot";
 #endif
     private const string Administrators = "S-1-5-32-544";
-    private const int GroupLogon = 4; // TASK_LOGON_GROUP
     private static readonly string Exe = Environment.ProcessPath!;
 
     public static async Task StartReplacementAsync()
@@ -54,87 +55,84 @@ internal static class LoginTask
         return account.Translate(typeof(SecurityIdentifier)).Value == Sid;
     }
 
-    private static dynamic Connect()
+    // 区分未创建和已失效的任务，避免更新或删除其他程序的同名任务。
+    private static bool? ReadState(TaskFolder root)
     {
-        dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true)!)!;
-        service.Connect();
-        return service;
-    }
-
-    // 迁移安装位置时旧文件可能已不存在，按任务归属和动作识别。
-    private static dynamic? Find(dynamic root)
-    {
-        dynamic? task = null;
+        using var tasks = root.Tasks;
+        Microsoft.Win32.TaskScheduler.Task task;
         try
         {
-            task = root.GetTask(Name);
+            task = tasks[Name];
         }
-        catch (Exception ex) when (ex.HResult == unchecked((int)0x80070002))
+        catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            // 任务尚未创建。
+            return null;
         }
-        if (task != null)
+
+        using (task)
         {
-            dynamic definition = task.Definition;
-            if (definition.RegistrationInfo.Author != Name ||
-                definition.Actions.Count != 1 || definition.Actions[1].Type != 0 ||
-                !string.Equals(Path.GetFileName((string)definition.Actions[1].Path), Path.GetFileName(Exe), StringComparison.OrdinalIgnoreCase) ||
-                !string.IsNullOrEmpty((string)definition.Actions[1].Arguments))
-            {
-                throw new InvalidOperationException("同名任务不属于 WindowPilot，未更改该任务。");
-            }
+            return MatchesDefinition(task.Definition) && task.Enabled;
         }
-        return task;
     }
 
-    private static bool IsEnabled(dynamic task)
+    private static bool MatchesDefinition(TaskDefinition definition)
     {
-        dynamic definition = task.Definition;
+        // 迁移安装位置时旧文件可能已不存在，先按作者和单一无参动作确认归属。
+        if (definition.RegistrationInfo.Author != Name ||
+            definition.Actions is not [ExecAction action] || !string.IsNullOrEmpty(action.Arguments) ||
+            !string.Equals(Path.GetFileName(action.Path), Path.GetFileName(Exe), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("同名任务不属于 WindowPilot，未更改该任务。");
+        }
+
         string? group = definition.Principal.GroupId;
-        // 任务计划程序可能将内置组 SID 读回为本地化组名。
-        return task.Enabled && definition.Principal.RunLevel == 1 &&
+        return definition.Principal.RunLevel == TaskRunLevel.Highest &&
             !string.IsNullOrEmpty(group) && (group == Administrators ||
                 new NTAccount(group).Translate(typeof(SecurityIdentifier)).Value == Administrators) &&
-            definition.Triggers.Count == 1 && definition.Triggers[1].Type == 9 &&
-            definition.Triggers[1].Enabled && string.IsNullOrEmpty((string)definition.Triggers[1].UserId) &&
-            string.Equals((string)definition.Actions[1].Path, Exe, StringComparison.OrdinalIgnoreCase);
+            definition.Triggers is [LogonTrigger { Enabled: true } trigger] && string.IsNullOrEmpty(trigger.UserId) &&
+            string.Equals(action.Path, Exe, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static TaskDefinition CreateDefinition(TaskService service)
+    {
+        var task = service.NewTask();
+        task.RegistrationInfo.Author = Name;
+        task.Principal.GroupId = Administrators;
+        task.Principal.RunLevel = TaskRunLevel.Highest;
+        task.Triggers.Add(new LogonTrigger());
+        task.Actions.Add(new ExecAction(Exe, null, AppContext.BaseDirectory));
+        task.Settings.DisallowStartIfOnBatteries = false;
+        task.Settings.StopIfGoingOnBatteries = false;
+        task.Settings.ExecutionTimeLimit = TimeSpan.Zero;
+        task.Settings.MultipleInstances = TaskInstancesPolicy.Parallel;
+        return task;
     }
 
     public static bool Read()
     {
-        dynamic? task = Find(Connect().GetFolder(@"\"));
-        return task != null && IsEnabled(task);
+        using var service = new TaskService();
+        using var root = service.RootFolder;
+        return ReadState(root) == true;
     }
 
     public static void Change(bool enable)
     {
-        dynamic service = Connect();
-        dynamic root = service.GetFolder(@"\");
-        dynamic? current = Find(root);
-        if (enable && (current == null || !IsEnabled(current)))
+        using var service = new TaskService();
+        using var root = service.RootFolder;
+        bool? current = ReadState(root);
+        if (enable && current != true)
         {
-            dynamic task = service.NewTask(0);
-            task.RegistrationInfo.Author = Name;
-            task.Principal.GroupId = Administrators;
-            task.Principal.LogonType = GroupLogon;
-            task.Principal.RunLevel = 1; // TASK_RUNLEVEL_HIGHEST
-            task.Triggers.Create(9); // 不限定用户，由管理员组决定登录时是否启动。
-            dynamic action = task.Actions.Create(0);
-            action.Path = Exe;
-            action.WorkingDirectory = AppContext.BaseDirectory;
-            task.Settings.DisallowStartIfOnBatteries = false;
-            task.Settings.StopIfGoingOnBatteries = false;
-            task.Settings.ExecutionTimeLimit = "PT0S";
-            task.Settings.MultipleInstances = 0; // 会话内的单实例由应用仲裁。
-            root.RegisterTaskDefinition(Name, task, current == null ? 2 : 4, Administrators, null, GroupLogon);
+            using var task = CreateDefinition(service);
+            var mode = current == null ? TaskCreation.Create : TaskCreation.Update;
+            using var registered = root.RegisterTaskDefinition(Name, task, mode, Administrators, logonType: TaskLogonType.Group);
         }
         else if (!enable && current != null)
         {
-            root.DeleteTask(Name, 0);
+            root.DeleteTask(Name);
         }
 
-        dynamic? actual = Find(root);
-        if (enable ? actual == null || !IsEnabled(actual) : actual != null)
+        bool? actual = ReadState(root);
+        if (enable ? actual != true : actual != null)
             throw new InvalidOperationException("登录任务实际状态与请求不一致。");
     }
 
