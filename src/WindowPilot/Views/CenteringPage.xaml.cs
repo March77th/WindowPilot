@@ -1,4 +1,5 @@
 using System.Globalization;
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WindowPilot.Core;
@@ -122,9 +123,6 @@ public sealed partial class CenteringPage : Page
 
     private void AddRow(WindowMatch app, SizeRule? rule)
     {
-        var row = new Grid { Style = (Style)Application.Current.Resources["SettingsCard"] };
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var edit = new Button { Content = "编辑" };
         var delete = new Button { Content = "删除" };
@@ -149,10 +147,7 @@ public sealed partial class CenteringPage : Page
         };
         actions.Children.Add(edit);
         actions.Children.Add(delete);
-        Grid.SetColumn(actions, 1);
-        row.Children.Add(WindowPicker.Identity(app, details));
-        row.Children.Add(actions);
-        Entries.Children.Add(row);
+        Entries.Children.Add(new SettingsCard { Header = WindowPicker.Identity(app, details), Content = actions });
     }
 
     private bool ContainsTarget(WindowMatch app) => _rules

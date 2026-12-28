@@ -40,7 +40,7 @@ public sealed partial class BackupPage : Page
         {
             Transfers.Visibility = Visibility.Visible;
             string summary = $"{endpoint.Address}\n上次同步　{endpoint.LastSync?.ToLocalTime().ToString("g") ?? "尚未同步"}\n云端备份时间　";
-            ConnectionState.Text = summary + "正在查询…";
+            Cloud.Description = summary + "正在查询…";
             using var query = new CancellationTokenSource();
             _timeQuery = query;
             string time;
@@ -57,13 +57,13 @@ public sealed partial class BackupPage : Page
             if (_timeQuery == query)
             {
                 _timeQuery = null;
-                if (!query.IsCancellationRequested) ConnectionState.Text = summary + time;
+                if (!query.IsCancellationRequested) Cloud.Description = summary + time;
             }
         }
         else
         {
             Transfers.Visibility = Visibility.Collapsed;
-            ConnectionState.Text = endpoint == null ? "尚未连接" : "没有匹配的凭据，请重新测试连接。";
+            Cloud.Description = endpoint == null ? "尚未连接" : "没有匹配的凭据，请重新测试连接。";
         }
     }
 
@@ -96,8 +96,7 @@ public sealed partial class BackupPage : Page
     {
         _settings.BackupBusy = busy;
         _setNavigationBusy(busy);
-        ImportButton.IsEnabled = ExportButton.IsEnabled = ConfigureButton.IsEnabled = !busy;
-        foreach (Button button in Transfers.Children) button.IsEnabled = !busy;
+        ImportButton.IsEnabled = ExportButton.IsEnabled = Cloud.IsEnabled = !busy;
     }
 
     private async Task RunAsync(Func<Task> operation)

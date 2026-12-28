@@ -1,16 +1,13 @@
 <Page
     x:Class="WindowPilot.Views.PanelPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="调整后居中" />
-                <TextBlock Text="仅用于快捷尺寸面板的手动调整" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
-            <ToggleSwitch Grid.Column="1" x:Name="Center" OnContent="开" OffContent="关" />
-        </Grid>
+        <controls:SettingsCard Header="调整后居中"
+                               Description="仅用于快捷尺寸面板的手动调整">
+            <ToggleSwitch x:Name="Center" OnContent="开" OffContent="关" />
+        </controls:SettingsCard>
         <Grid ColumnDefinitions="*,Auto" Margin="0,12,0,4">
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="常用尺寸" Style="{StaticResource BodyStrongTextBlockStyle}" />

@@ -1,17 +1,16 @@
 <Page
     x:Class="WindowPilot.Views.GeneralPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel Spacing="6">
-        <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource SettingsCard}">
-            <FontIcon Glyph="&#xE7E8;" />
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="开机自启" TextWrapping="Wrap" />
-                <TextBlock Text="所有管理员账户登录 Windows 时自动启动 WindowPilot" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
-            <ToggleSwitch Grid.Column="2" x:Name="Startup" VerticalAlignment="Center" OnContent="开" OffContent="关" />
-        </Grid>
+        <controls:SettingsCard Header="开机自启"
+                               Description="所有管理员账户登录 Windows 时自动启动 WindowPilot">
+            <controls:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE7E8;" />
+            </controls:SettingsCard.HeaderIcon>
+            <ToggleSwitch x:Name="Startup" OnContent="开" OffContent="关" />
+        </controls:SettingsCard>
         <InfoBar x:Name="Status" Severity="Warning" />
     </StackPanel>
 </Page>

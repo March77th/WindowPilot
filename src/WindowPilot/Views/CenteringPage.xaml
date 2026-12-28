@@ -1,33 +1,25 @@
 <Page
     x:Class="WindowPilot.Views.CenteringPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel Spacing="8">
         <StackPanel x:Name="Options" Spacing="6">
-            <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-                <StackPanel VerticalAlignment="Center" Spacing="3">
-                    <TextBlock Text="自动居中" />
-                    <TextBlock Text="新窗口打开时在目标显示器的工作区居中" TextWrapping="Wrap"
-                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1" x:Name="EnabledSwitch" OnContent="开" OffContent="关" />
-            </Grid>
-            <Grid ColumnDefinitions="*,Auto" Style="{StaticResource SettingsCard}">
-                <TextBlock Text="目标显示器" VerticalAlignment="Center" />
-                <ComboBox x:Name="Displays" Grid.Column="1" MinWidth="172" />
-            </Grid>
-            <Grid ColumnDefinitions="*,Auto,Auto" Style="{StaticResource SettingsCard}">
-                <StackPanel VerticalAlignment="Center" Spacing="3">
-                    <TextBlock Text="小窗口过滤" />
-                    <TextBlock Text="面积低于整屏指定百分比时跳过居中，仅黑名单模式生效。" TextWrapping="Wrap"
-                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Grid.Column="1" Spacing="6">
+            <controls:SettingsCard Header="自动居中"
+                                   Description="新窗口打开时在目标显示器的工作区居中">
+                <ToggleSwitch x:Name="EnabledSwitch" OnContent="开" OffContent="关" />
+            </controls:SettingsCard>
+            <controls:SettingsCard Header="目标显示器">
+                <ComboBox x:Name="Displays" MinWidth="172" />
+            </controls:SettingsCard>
+            <controls:SettingsCard Header="小窗口过滤"
+                                   Description="面积低于整屏指定百分比时跳过居中，仅黑名单模式生效。">
+                <StackPanel Orientation="Horizontal" Spacing="6">
                     <NumberBox x:Name="Threshold" Minimum="0" Maximum="100" Width="100" SpinButtonPlacementMode="Compact" />
-                    <TextBlock Text="%" VerticalAlignment="Center" />
+                    <TextBlock Text="%" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <ToggleSwitch x:Name="Filter" OnContent="开" OffContent="关" />
                 </StackPanel>
-                <ToggleSwitch Grid.Column="2" x:Name="Filter" OnContent="开" OffContent="关" />
-            </Grid>
+            </controls:SettingsCard>
         </StackPanel>
         <Grid ColumnDefinitions="*,Auto" Margin="0,12,0,4">
             <ComboBox x:Name="Mode" MinWidth="130" VerticalAlignment="Center">
