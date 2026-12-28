@@ -5,10 +5,15 @@ namespace WindowPilot.Views;
 
 internal static class AppDialog
 {
-    public static void ConfigureEditor(ContentDialog dialog, double width, double height)
+    public static void SetFixedSize(ContentDialog dialog, double width, double height)
     {
         dialog.Resources["ContentDialogMinWidth"] = dialog.Resources["ContentDialogMaxWidth"] = width;
         dialog.Resources["ContentDialogMinHeight"] = dialog.Resources["ContentDialogMaxHeight"] = height;
+    }
+
+    public static void ConfigureEditor(ContentDialog dialog, double width, double height)
+    {
+        SetFixedSize(dialog, width, height);
         // 让内容容器先接收焦点，按 Tab 再进入表单。
         var content = (FrameworkElement)dialog.Content;
         content.IsTabStop = true;
