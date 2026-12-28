@@ -5,7 +5,7 @@ namespace WindowPilot.Views;
 
 internal static class AppDialog
 {
-    public static void ConfigureSizeEditor(ContentDialog dialog, double width, double height)
+    public static void ConfigureEditor(ContentDialog dialog, double width, double height)
     {
         dialog.Resources["ContentDialogMinWidth"] = dialog.Resources["ContentDialogMaxWidth"] = width;
         dialog.Resources["ContentDialogMinHeight"] = dialog.Resources["ContentDialogMaxHeight"] = height;

@@ -193,35 +193,27 @@ public sealed partial class CenteringPage : Page
             void UpdateFields() => fields.WidthBox.IsEnabled = fields.HeightBox.IsEnabled = maximize.IsChecked != true;
             UpdateFields();
             maximize.Click += (_, _) => UpdateFields();
+        }
 
-            // 给字数和文本框自带的清除按钮分别留出空间。
-            note.Padding = new Thickness(10, 5, 54, 6);
-            var count = new TextBlock
-            {
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 36, 0), FontSize = 12, Opacity = 0.7, IsHitTestVisible = false
-            };
-            void UpdateCount() => count.Text = $"{new StringInfo(note.Text).LengthInTextElements}/20";
-            UpdateCount();
-            note.TextChanging += (_, _) => UpdateCount();
-            note.BeforeTextChanging += (_, e) => e.Cancel = new StringInfo(e.NewText).LengthInTextElements > 20;
-            content.Children.Add(new StackPanel
-            {
-                Spacing = 4, Children = { new TextBlock { Text = "备注" }, new Grid { Children = { note, count } } }
-            });
-        }
-        else
+        // 给字数和文本框自带的清除按钮分别留出空间。
+        note.Padding = new Thickness(10, 5, 54, 6);
+        var count = new TextBlock
         {
-            note.Header = "备注（选填，最多 20 个字）";
-            content.Children.Add(note);
-        }
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 36, 0), FontSize = 12, Opacity = 0.7, IsHitTestVisible = false
+        };
+        void UpdateCount() => count.Text = $"{new StringInfo(note.Text).LengthInTextElements}/20";
+        UpdateCount();
+        note.TextChanging += (_, _) => UpdateCount();
+        note.BeforeTextChanging += (_, e) => e.Cancel = new StringInfo(e.NewText).LengthInTextElements > 20;
+        content.Children.Add(new StackPanel
+        {
+            Spacing = 4, Children = { new TextBlock { Text = "备注" }, new Grid { Children = { note, count } } }
+        });
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         content.Children.Add(error);
         var dialog = AppDialog.Create(this, _rules ? "窗口尺寸规则" : "名单备注", content, "保存");
-        if (_rules)
-        {
-            AppDialog.ConfigureSizeEditor(dialog, 400, 480);
-        }
+        AppDialog.ConfigureEditor(dialog, 400, 480);
         dialog.SecondaryButtonClick += (_, args) =>
         {
             // 覆盖导入可能包含相同条目，编辑时定位原对象。
