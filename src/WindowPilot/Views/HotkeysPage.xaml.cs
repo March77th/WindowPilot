@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using WindowPilot.Interop;
+using Windows.Win32;
 using WindowPilot.Services;
 using Windows.System;
 
@@ -63,10 +63,10 @@ public sealed partial class HotkeysPage : Page
             else if (key is not (16 or 17 or 18 or 91 or 92 or >= 160 and <= 165))
             {
                 int modifiers = 0;
-                if (Keyboard.GetKeyState(VirtualKey.Menu) < 0) modifiers |= 1;
-                if (Keyboard.GetKeyState(VirtualKey.Control) < 0) modifiers |= 2;
-                if (Keyboard.GetKeyState(VirtualKey.Shift) < 0) modifiers |= 4;
-                if (Keyboard.GetKeyState(VirtualKey.LeftWindows) < 0 || Keyboard.GetKeyState(VirtualKey.RightWindows) < 0) modifiers |= 8;
+                if (PInvoke.GetKeyState((int)VirtualKey.Menu) < 0) modifiers |= 1;
+                if (PInvoke.GetKeyState((int)VirtualKey.Control) < 0) modifiers |= 2;
+                if (PInvoke.GetKeyState((int)VirtualKey.Shift) < 0) modifiers |= 4;
+                if (PInvoke.GetKeyState((int)VirtualKey.LeftWindows) < 0 || PInvoke.GetKeyState((int)VirtualKey.RightWindows) < 0) modifiers |= 8;
                 if (modifiers != 0)
                 {
                     Assign((modifiers << 8) | key);

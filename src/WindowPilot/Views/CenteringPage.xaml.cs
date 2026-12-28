@@ -47,7 +47,7 @@ public sealed partial class CenteringPage : Page
         Threshold.Value = options.Threshold;
         Threshold.IsEnabled = Filter.IsOn;
         Mode.SelectedIndex = options.UseWhitelist ? 1 : 0;
-        var screens = WindowCatalog.Displays();
+        var screens = WindowCatalog.Displays().Select(screen => screen.Device);
         var ids = new List<string> { "original", "primary", "cursor" };
         ids.AddRange(screens);
         var names = new List<string> { "窗口所在显示器", "主显示器", "鼠标所在显示器" };

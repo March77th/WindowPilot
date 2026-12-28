@@ -1,40 +1,49 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
+using System.Drawing;
 using WindowPilot.Core;
-using WindowPilot.Interop;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
 using Windows.Storage;
 using Windows.Storage.FileProperties;
-using static WindowPilot.Interop.NativeWindow;
+using static Windows.Win32.PInvoke;
 
 namespace WindowPilot.Services;
 
-internal sealed record WindowTarget(nint Handle, uint ProcessId, string Title, WindowMatch Match)
+internal sealed record WindowTarget(HWND Handle, uint ProcessId, string Title, WindowMatch Match)
 {
     // 列表打开后目标可能关闭，添加规则时沿用枚举时的尺寸。
     public System.Drawing.Size Size { get; } = WindowController.VisibleSize(Handle);
 
-    public bool Exists => Shell.GetWindowThreadProcessId(Handle, out uint pid) != 0 && pid == ProcessId
+    public bool Exists => GetWindowThreadProcessId(Handle, out uint pid) != 0 && pid == ProcessId
         && WindowCatalog.ClassName(Handle) == Match.ClassName;
 }
 
+internal readonly record struct MonitorInfo(string Device, Rectangle Screen, Rectangle Work);
+
 internal static class WindowCatalog
 {
-    internal static string ClassName(nint hwnd)
+    internal static string ClassName(HWND hwnd)
     {
-        var name = new StringBuilder(256);
-        GetClassName(hwnd, name, name.Capacity);
-        return name.ToString();
+        Span<char> name = stackalloc char[256];
+        return new string(name[..GetClassName(hwnd, name)]);
     }
 
-    public static List<string> Displays()
+    internal static unsafe MonitorInfo Display(HMONITOR handle)
     {
-        List<string> devices = [];
-        EnumDisplayMonitors(0, 0, (handle, _, _, _) =>
+        // 扩展结构的首字段是 MONITORINFO，cbSize 指定同时读取设备名。
+        MONITORINFOEXW info = default;
+        info.monitorInfo.cbSize = (uint)sizeof(MONITORINFOEXW);
+        GetMonitorInfo(handle, ref info.monitorInfo);
+        return new(info.szDevice.ToString(), info.monitorInfo.rcMonitor, info.monitorInfo.rcWork);
+    }
+
+    public static unsafe List<MonitorInfo> Displays()
+    {
+        List<MonitorInfo> devices = [];
+        EnumDisplayMonitors(default, (RECT?)null, (handle, _, _, _) =>
         {
-            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-            GetMonitorInfo(handle, ref info);
-            devices.Add(info.Device);
+            devices.Add(Display(handle));
             return true;
         }, 0);
         return devices;
@@ -43,10 +52,10 @@ internal static class WindowCatalog
     // 先枚举句柄，再读取程序元数据，避免在枚举回调内等待文件系统。
     public static async Task<List<WindowTarget>> ListAsync()
     {
-        List<nint> handles = [];
+        List<HWND> handles = [];
         EnumWindows((hwnd, _) =>
         {
-            Shell.GetWindowThreadProcessId(hwnd, out var pid);
+            GetWindowThreadProcessId(hwnd, out var pid);
             if (pid != Environment.ProcessId && IsWindowVisible(hwnd) && WindowController.IsApplication(hwnd))
             {
                 handles.Add(hwnd);
@@ -65,14 +74,14 @@ internal static class WindowCatalog
         return results;
     }
 
-    public static async Task<WindowTarget?> ReadAsync(nint hwnd, Dictionary<string, WindowMatch>? cache = null)
+    public static async Task<WindowTarget?> ReadAsync(HWND hwnd, Dictionary<string, WindowMatch>? cache = null)
     {
-        Shell.GetWindowThreadProcessId(hwnd, out uint pid);
+        GetWindowThreadProcessId(hwnd, out uint pid);
         WindowTarget? target = null;
         if (pid != Environment.ProcessId && WindowController.ProcessPath(pid) is string path)
         {
-            var title = new StringBuilder(GetWindowTextLength(hwnd) + 1);
-            GetWindowText(hwnd, title, title.Capacity);
+            var buffer = new char[GetWindowTextLength(hwnd) + 1];
+            var title = new string(buffer, 0, GetWindowText(hwnd, buffer));
             string className = ClassName(hwnd);
             if (cache == null || !cache.TryGetValue(path, out var app))
             {
@@ -100,7 +109,7 @@ internal static class WindowCatalog
                 cache?.Add(path, app);
             }
             if (app.Process.Length > 0 && className.Length > 0)
-                target = new WindowTarget(hwnd, pid, title.ToString(), app with { ClassName = className });
+                target = new WindowTarget(hwnd, pid, title, app with { ClassName = className });
         }
         return target;
     }

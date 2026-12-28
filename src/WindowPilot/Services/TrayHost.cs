@@ -1,20 +1,29 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
-using static WindowPilot.Interop.Shell;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.UI.Shell;
+using Windows.Win32.UI.WindowsAndMessaging;
+using static Windows.Win32.PInvoke;
+using static Windows.Win32.UI.Shell.NOTIFY_ICON_DATA_FLAGS;
+using static Windows.Win32.UI.Shell.NOTIFY_ICON_MESSAGE;
+using static Windows.Win32.UI.WindowsAndMessaging.TRACK_POPUP_MENU_FLAGS;
 
 namespace WindowPilot.Services;
 
 internal sealed class TrayHost : IDisposable
 {
+    private const uint TrayMessage = WM_APP + 1;
+    private readonly DestroyIconSafeHandle _image = ExtractIcon(Environment.ProcessPath!, 0);
     private static readonly uint ShowMessage = RegisterWindowMessage("WindowPilot.ShowSettings");
     private static readonly uint QuitMessage = RegisterWindowMessage("WindowPilot.QuitForUninstall");
     private readonly uint _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     // 不激活宿主，保留 WinUI 消息循环及接收广播所需的顶层 HWND。
     private readonly Window _host = new();
-    private readonly SubclassProc _callback;
+    private readonly SUBCLASSPROC _callback;
     private readonly Action _show;
     private readonly Action _quit;
-    private IconData _icon;
+    private NOTIFYICONDATAW _icon;
     public Hotkeys Hotkeys { get; }
     private readonly DispatcherTimer _retry = new() { Interval = TimeSpan.FromSeconds(2) };
 
@@ -24,18 +33,18 @@ internal sealed class TrayHost : IDisposable
         _quit = quit;
         _host.AppWindow.IsShownInSwitchers = false;
         _callback = HandleMessage;
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(_host);
+        var hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host);
         Hotkeys = new Hotkeys(hwnd, preferences);
         SetWindowSubclass(hwnd, _callback, 1, 0);
-        ChangeWindowMessageFilterEx(hwnd, _taskbarCreated, 1, 0);
-        _icon = new IconData
+        ChangeWindowMessageFilterEx(hwnd, _taskbarCreated, WINDOW_MESSAGE_FILTER_ACTION.MSGFLT_ALLOW);
+        _icon = new NOTIFYICONDATAW
         {
-            Size = Marshal.SizeOf<IconData>(),
-            Window = hwnd, Id = 1,
-            Flags = 1 | 2 | 4, // 消息、图标、提示
-            Callback = TrayMessage,
-            Icon = ExtractIcon(0, Environment.ProcessPath!, 0),
-            Tip = "WindowPilot · 运行中"
+            cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATAW>(),
+            hWnd = hwnd, uID = 1,
+            uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
+            uCallbackMessage = TrayMessage,
+            hIcon = (HICON)_image.DangerousGetHandle(),
+            szTip = "WindowPilot · 运行中"
         };
         _retry.Tick += (_, _) => RegisterIcon();
         RegisterIcon();
@@ -45,17 +54,17 @@ internal sealed class TrayHost : IDisposable
     public static void ActivateExisting(string name)
     {
         // 同时冷启动时，第一个实例可能还在创建宿主。
-        nint hwnd = 0;
-        for (int i = 0; i < 60 && hwnd == 0; i++)
+        HWND hwnd = default;
+        for (int i = 0; i < 60 && hwnd.IsNull; i++)
         {
             hwnd = FindWindow(null, name);
-            if (hwnd == 0)
+            if (hwnd.IsNull)
             {
                 Thread.Sleep(50);
             }
         }
 
-        if (hwnd != 0)
+        if (!hwnd.IsNull)
         {
             GetWindowThreadProcessId(hwnd, out var process);
             AllowSetForegroundWindow(process);
@@ -63,11 +72,11 @@ internal sealed class TrayHost : IDisposable
         }
     }
 
-    private nint HandleMessage(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data)
+    private LRESULT HandleMessage(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam, nuint id, nuint data)
     {
-        if (message == 0x0312) // WM_HOTKEY
+        if (message == WM_HOTKEY)
         {
-            Hotkeys.Dispatch((int)wParam);
+            Hotkeys.Dispatch((int)wParam.Value);
         }
         else if (message == QuitMessage)
         {
@@ -77,11 +86,11 @@ internal sealed class TrayHost : IDisposable
         {
             RegisterIcon();
         }
-        else if (message == ShowMessage || (message == TrayMessage && lParam == LeftUp))
+        else if (message == ShowMessage || (message == TrayMessage && lParam.Value == WM_LBUTTONUP))
         {
             _host.DispatcherQueue.TryEnqueue(() => _show());
         }
-        else if (message == TrayMessage && lParam == RightUp)
+        else if (message == TrayMessage && lParam.Value == WM_RBUTTONUP)
         {
             OpenMenu();
         }
@@ -92,7 +101,7 @@ internal sealed class TrayHost : IDisposable
     private void RegisterIcon()
     {
         // 登录或资源管理器重启时，通知区域可能尚未就绪。
-        if (Shell_NotifyIcon(Add, ref _icon) || Shell_NotifyIcon(Modify, ref _icon))
+        if (Shell_NotifyIcon(NIM_ADD, _icon) || Shell_NotifyIcon(NIM_MODIFY, _icon))
         {
             _retry.Stop();
         }
@@ -104,24 +113,23 @@ internal sealed class TrayHost : IDisposable
 
     public void Notify(string message)
     {
-        _icon.Flags |= 16; // NIF_INFO
-        _icon.InfoTitle = "WindowPilot";
-        _icon.Info = message;
-        Shell_NotifyIcon(Modify, ref _icon);
-        _icon.Flags &= ~16u;
+        _icon.uFlags |= NIF_INFO;
+        _icon.szInfoTitle = "WindowPilot";
+        _icon.szInfo = message.AsSpan(0, Math.Min(message.Length, 255));
+        Shell_NotifyIcon(NIM_MODIFY, _icon);
+        _icon.uFlags &= ~NIF_INFO;
     }
 
     private void OpenMenu()
     {
-        var menu = CreatePopupMenu();
+        using var menu = CreatePopupMenu_SafeHandle();
         AppendMenu(menu, 0, 1, "打开设置");
         AppendMenu(menu, 0, 2, "退出程序");
         GetCursorPos(out var point);
-        SetForegroundWindow(_icon.Window);
-        // TPM_RETURNCMD | TPM_RIGHTBUTTON
-        var command = TrackPopupMenu(menu, 0x102, point.X, point.Y, 0, _icon.Window, 0);
-        DestroyMenu(menu);
-        PostMessage(_icon.Window, 0, 0, 0);
+        SetForegroundWindow(_icon.hWnd);
+        // TPM_RETURNCMD 通过 BOOL 的原始数值返回菜单项 ID。
+        int command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, point.X, point.Y, _icon.hWnd, null).Value;
+        PostMessage(_icon.hWnd, 0, 0, 0);
 
         switch (command)
         {
@@ -138,9 +146,9 @@ internal sealed class TrayHost : IDisposable
     {
         _retry.Stop();
         Hotkeys.Dispose();
-        Shell_NotifyIcon(Delete, ref _icon);
-        DestroyIcon(_icon.Icon);
-        RemoveWindowSubclass(_icon.Window, _callback, 1);
+        Shell_NotifyIcon(NIM_DELETE, _icon);
+        _image.Dispose();
+        RemoveWindowSubclass(_icon.hWnd, _callback, 1);
         _host.Close();
     }
 }

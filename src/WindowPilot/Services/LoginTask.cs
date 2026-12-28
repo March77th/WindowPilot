@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using Windows.Win32;
+using Windows.Win32.System.RemoteDesktop;
 
 namespace WindowPilot.Services;
 
@@ -37,24 +39,18 @@ internal static class LoginTask
         return confirmed;
     }
 
-    [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool WTSQuerySessionInformation(nint server, int session, int field, out nint value, out int bytes);
-
-    [DllImport("wtsapi32.dll")]
-    private static extern void WTSFreeMemory(nint value);
-
     // 跨账户授权时不能把管理员的配置和任务当成桌面用户的。
     public static bool IsSessionUser()
     {
-        static string ReadField(int field)
+        static unsafe string ReadField(WTS_INFO_CLASS field)
         {
-            if (!WTSQuerySessionInformation(0, -1, field, out var buffer, out _))
+            if (!PInvoke.WTSQuerySessionInformation(default, uint.MaxValue, field, out var buffer, out _))
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
-            try { return Marshal.PtrToStringUni(buffer)!; }
-            finally { WTSFreeMemory(buffer); }
+            try { return buffer.ToString(); }
+            finally { PInvoke.WTSFreeMemory(buffer); }
         }
 
-        var account = new NTAccount(ReadField(7), ReadField(5)); // WTSDomainName、WTSUserName
+        var account = new NTAccount(ReadField(WTS_INFO_CLASS.WTSDomainName), ReadField(WTS_INFO_CLASS.WTSUserName));
         return account.Translate(typeof(SecurityIdentifier)).Value == Sid;
     }
 

@@ -5,7 +5,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Win32.SafeHandles;
-using WindowPilot.Interop;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.UI.WindowsAndMessaging;
 using WindowPilot.Services;
 
 namespace WindowPilot;
@@ -13,14 +15,14 @@ namespace WindowPilot;
 public partial class App : Application
 {
     private readonly string _instanceName = $"WindowPilot.{WindowsIdentity.GetCurrent().User}";
-    private SafeWaitHandle? _instance;
+    private SafeFileHandle? _instance;
     private TrayHost? _tray;
     private Window? _settings;
     private WindowController? _windows;
     private Window? _panel;
     private bool _quitting;
     private bool _resetting;
-    private nint _panelTarget;
+    private HWND _panelTarget;
     private WindowMonitor? _monitor;
     private Preferences _preferences = null!;
 
@@ -56,7 +58,7 @@ public partial class App : Application
         catch (Exception ex) when (LoginTask.IsTaskError(ex))
         {
             Environment.ExitCode = 1;
-            if (command is [_] or [_, "--startup"]) Shell.MessageBox(0, LoginTask.Describe(ex), "WindowPilot", 0x10);
+            if (command is [_] or [_, "--startup"]) PInvoke.MessageBox(default, LoginTask.Describe(ex), "WindowPilot", MESSAGEBOX_STYLE.MB_ICONERROR);
             Exit();
             return;
         }
@@ -70,7 +72,7 @@ public partial class App : Application
         int error;
         for (int attempt = 0; ; attempt++)
         {
-            _instance = Shell.CreateMutexEx(0, $@"Local\{_instanceName}", 0, 0x00100000);
+            _instance = PInvoke.CreateMutexEx(null, $@"Local\{_instanceName}", 0, 0x00100000);
             error = Marshal.GetLastPInvokeError();
             if (!restarting || error != 183 || attempt == 150) break;
             _instance.Dispose();
@@ -105,7 +107,7 @@ public partial class App : Application
         {
             if (_panelTarget == hwnd)
             {
-                _panelTarget = 0;
+                _panelTarget = default;
                 if (_panel?.Content != null) ReleaseView(_panel);
             }
         };
@@ -145,7 +147,7 @@ public partial class App : Application
     {
         if (host.Content is QuickPanel panel)
         {
-            _panelTarget = 0;
+            _panelTarget = default;
             panel.CancelPending();
         }
         // 弹出层属于宿主的 XamlRoot，单独卸载页面不会关闭它们。
@@ -178,7 +180,7 @@ public partial class App : Application
 
     private async void OnShortcut(Shortcut action)
     {
-        _monitor!.CancelPending(NativeWindow.GetForegroundWindow());
+        _monitor!.CancelPending(PInvoke.GetForegroundWindow());
         switch (action)
         {
             case Shortcut.Center:
@@ -199,10 +201,10 @@ public partial class App : Application
         {
             _panel.Activate();
         }
-        else if (_panelTarget == 0)
+        else if (_panelTarget.IsNull)
         {
             // 在读取图标和创建面板之前固定目标，重复触发不会改为面板自身。
-            var hwnd = NativeWindow.GetForegroundWindow();
+            var hwnd = PInvoke.GetForegroundWindow();
             _panelTarget = hwnd;
             var target = await Task.Run(() => WindowCatalog.ReadAsync(hwnd));
             if (_panelTarget == hwnd && target is { Exists: true } && WindowController.IsApplication(hwnd, manual: true))
@@ -216,7 +218,7 @@ public partial class App : Application
             }
             else if (_panelTarget == hwnd)
             {
-                _panelTarget = 0;
+                _panelTarget = default;
                 _tray!.Notify("当前窗口不可用，请选择其他应用窗口。");
             }
         }
@@ -249,7 +251,7 @@ public partial class App : Application
             return;
         }
         _quitting = true;
-        _panelTarget = 0;
+        _panelTarget = default;
         _monitor!.Dispose();
         if (_panel?.Content != null) ReleaseView(_panel);
         _panel?.Close();

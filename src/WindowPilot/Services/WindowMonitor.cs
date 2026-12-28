@@ -1,49 +1,50 @@
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-using WindowPilot.Interop;
-using static WindowPilot.Interop.NativeWindow;
+using Windows.Win32.Foundation;
+using Windows.Win32.UI.Accessibility;
+using Windows.Win32.UI.WindowsAndMessaging;
+using static Windows.Win32.PInvoke;
 
 namespace WindowPilot.Services;
 
 internal sealed class WindowMonitor : IDisposable
 {
-    private readonly WinEvent _callback;
-    private readonly nint _objects;
-    private readonly nint _moveStart;
+    private readonly WINEVENTPROC _callback;
+    private readonly HWINEVENTHOOK _objects;
+    private readonly HWINEVENTHOOK _moveStart;
     private readonly WindowController _controller;
-    private readonly HashSet<nint> _created = [];
-    private readonly Dictionary<nint, CancellationTokenSource> _pending = [];
+    private readonly HashSet<HWND> _created = [];
+    private readonly Dictionary<HWND, CancellationTokenSource> _pending = [];
 
-    public event Action<nint>? Destroyed;
+    public event Action<HWND>? Destroyed;
 
     public WindowMonitor(WindowController controller)
     {
         _controller = controller;
         _callback = OnEvent;
-        // OUTOFCONTEXT | SKIPOWNPROCESS。只跟踪启动后新建的窗口。
-        _objects = SetWinEventHook(Create, Hide, 0, _callback, 0, 0, 2);
-        if (_objects == 0)
+        // 只跟踪启动后新建的外部窗口。
+        _objects = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE, default(HMODULE),
+            _callback, 0, 0, WINEVENT_SKIPOWNPROCESS);
+        if (_objects.IsNull)
         {
-            throw new Win32Exception(Marshal.GetLastPInvokeError());
+            throw new InvalidOperationException("无法监听窗口创建和显示事件。");
         }
-        _moveStart = SetWinEventHook(10, 10, 0, _callback, 0, 0, 2);
-        if (_moveStart == 0)
+        _moveStart = SetWinEventHook(EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZESTART, default(HMODULE),
+            _callback, 0, 0, WINEVENT_SKIPOWNPROCESS);
+        if (_moveStart.IsNull)
         {
-            int error = Marshal.GetLastPInvokeError();
             UnhookWinEvent(_objects);
-            throw new Win32Exception(error);
+            throw new InvalidOperationException("无法监听窗口移动和调整大小事件。");
         }
     }
 
-    private void OnEvent(nint hook, uint type, nint hwnd, int obj, int child, uint thread, uint time)
+    private void OnEvent(HWINEVENTHOOK hook, uint type, HWND hwnd, int obj, int child, uint thread, uint time)
     {
-        if (hwnd != 0 && obj == 0 && child == 0)
+        if (!hwnd.IsNull && obj == 0 && child == 0)
         {
-            if (type == Show)
+            if (type == EVENT_OBJECT_SHOW)
             {
                 if (_created.Remove(hwnd))
                 {
-                    Shell.GetWindowThreadProcessId(hwnd, out var process);
+                    GetWindowThreadProcessId(hwnd, out var process);
                     var lifetime = new CancellationTokenSource();
                     _pending.Add(hwnd, lifetime);
                     _ = ApplyOnce(hwnd, process, lifetime);
@@ -53,11 +54,11 @@ internal sealed class WindowMonitor : IDisposable
             {
                 // 隐藏、销毁、句柄复用和用户开始拖动均使前一轮操作失效。
                 CancelPending(hwnd);
-                if (type == Destroy)
+                if (type == EVENT_OBJECT_DESTROY)
                 {
                     Destroyed?.Invoke(hwnd);
                 }
-                else if (type == Create && GetAncestor(hwnd, 2) == hwnd)
+                else if (type == EVENT_OBJECT_CREATE && GetAncestor(hwnd, GET_ANCESTOR_FLAGS.GA_ROOT) == hwnd)
                 {
                     _created.Add(hwnd);
                 }
@@ -65,13 +66,13 @@ internal sealed class WindowMonitor : IDisposable
         }
     }
 
-    public void CancelPending(nint hwnd)
+    public void CancelPending(HWND hwnd)
     {
         _created.Remove(hwnd);
         if (_pending.Remove(hwnd, out var previous)) previous.Cancel();
     }
 
-    private async Task ApplyOnce(nint hwnd, uint process, CancellationTokenSource lifetime)
+    private async Task ApplyOnce(HWND hwnd, uint process, CancellationTokenSource lifetime)
     {
         await _controller.ApplyAsync(hwnd, process, lifetime.Token);
         if (!lifetime.IsCancellationRequested) _pending.Remove(hwnd);

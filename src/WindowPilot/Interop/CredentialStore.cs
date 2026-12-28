@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using WindowPilot.Services;
+using Windows.Win32.Security.Credentials;
+using static Windows.Win32.PInvoke;
+using static Windows.Win32.Security.Credentials.CRED_TYPE;
 
 namespace WindowPilot.Interop;
 
@@ -12,63 +15,34 @@ internal static class CredentialStore
     private const string Target = "WindowPilot/WebDAV";
 #endif
 
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct Credential
+    public static unsafe void Write(DavConnection connection, string password)
     {
-        public uint Flags, Type;
-        public string TargetName, Comment;
-        public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
-        public uint BlobSize;
-        public nint Blob;
-        public uint Persist, AttributeCount;
-        public nint Attributes, TargetAlias;
-        public string UserName;
-    }
-
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool CredWrite(ref Credential credential, uint flags);
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool CredRead(string target, uint type, uint flags, out nint credential);
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool CredDelete(string target, uint type, uint flags);
-    [DllImport("advapi32.dll")]
-    private static extern void CredFree(nint buffer);
-
-    public static void Write(DavConnection connection, string password)
-    {
-        var credential = new Credential
+        // 仅在同步写入期间固定字符串，密码按 UTF-16 字节数保存。
+        fixed (char* target = Target, user = connection.User, address = connection.Address, secret = password)
         {
-            Type = 1, Persist = 2, TargetName = Target, UserName = connection.User,
-            Comment = connection.Address, BlobSize = (uint)password.Length * 2,
-            Blob = Marshal.StringToCoTaskMemUni(password)
-        };
-        try
-        {
-            if (!CredWrite(ref credential, 0)) throw new Win32Exception(Marshal.GetLastPInvokeError());
-        }
-        finally
-        {
-            Marshal.ZeroFreeCoTaskMemUnicode(credential.Blob);
+            var credential = new CREDENTIALW
+            {
+                Type = CRED_TYPE_GENERIC, Persist = CRED_PERSIST.CRED_PERSIST_LOCAL_MACHINE,
+                TargetName = target, UserName = user, Comment = address,
+                CredentialBlobSize = (uint)password.Length * sizeof(char), CredentialBlob = (byte*)secret
+            };
+            if (!CredWrite(credential, 0)) throw new Win32Exception(Marshal.GetLastPInvokeError());
         }
     }
 
-    public static string? Read(DavConnection connection)
+    public static unsafe string? Read(DavConnection connection)
     {
         string? password = null;
-        if (CredRead(Target, 1, 0, out var ptr))
+        if (CredRead(Target, CRED_TYPE_GENERIC, out var credential))
         {
-            try
+            using (credential)
             {
-                var record = Marshal.PtrToStructure<Credential>(ptr);
+                var record = credential.DangerousValue;
                 // 地址或账户被改动后，不将原凭据发往新的服务器。
-                if (record.Comment == connection.Address && record.UserName == connection.User)
+                if (record->Comment.ToString() == connection.Address && record->UserName.ToString() == connection.User)
                 {
-                    password = Marshal.PtrToStringUni(record.Blob, (int)record.BlobSize / 2);
+                    password = new string((char*)record->CredentialBlob, 0, (int)record->CredentialBlobSize / sizeof(char));
                 }
-            }
-            finally
-            {
-                CredFree(ptr);
             }
         }
         return password;
@@ -76,7 +50,7 @@ internal static class CredentialStore
 
     public static void Delete()
     {
-        if (!CredDelete(Target, 1, 0) && Marshal.GetLastPInvokeError() != 1168)
+        if (!CredDelete(Target, CRED_TYPE_GENERIC) && Marshal.GetLastPInvokeError() != 1168)
         {
             throw new Win32Exception(Marshal.GetLastPInvokeError());
         }

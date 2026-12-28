@@ -3,7 +3,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using WindowPilot.Core;
-using WindowPilot.Interop;
+using Windows.Win32;
+using Windows.Win32.Foundation;
 using WindowPilot.Services;
 using WindowPilot.Views;
 using Windows.ApplicationModel.DataTransfer;
@@ -72,7 +73,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         UpdateListLabel();
         var work = WindowController.WorkArea(_target.Handle);
         // 只有跨屏时才先移动宿主，以便按目标屏的 DPI 测量。
-        if (work != WindowController.WorkArea(WinRT.Interop.WindowNative.GetWindowHandle(_host)))
+        if (work != WindowController.WorkArea((HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host)))
             _host.AppWindow.Move(new PointInt32(work.X, work.Y));
         if (PanelContent.IsLoaded) SizeToContent();
         else PanelContent.Loaded += OnLoaded;
@@ -90,7 +91,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
     private void SizeToContent()
     {
         var work = WindowController.WorkArea(_target.Handle);
-        double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
+        double scale = PInvoke.GetDpiForWindow((HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
         int width = Math.Min(work.Width, (int)(430 * scale));
         // 按内容实测高度加上标题栏和边框，避免固定估算值留下底部空白。
         var window = _host.AppWindow;

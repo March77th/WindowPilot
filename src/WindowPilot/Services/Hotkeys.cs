@@ -1,11 +1,13 @@
-using WindowPilot.Interop;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.UI.Input.KeyboardAndMouse;
 using Windows.System;
 
 namespace WindowPilot.Services;
 
 internal enum Shortcut { Center, Panel }
 
-internal sealed class Hotkeys(nint hwnd, Preferences settings) : IDisposable
+internal sealed class Hotkeys(HWND hwnd, Preferences settings) : IDisposable
 {
     // 高字节为 MOD_*，低字节为虚拟键码。相同组合复用注册 ID，允许批量交换。
     public static int[] Defaults => [0x1C0, 0x131];
@@ -38,7 +40,7 @@ internal sealed class Hotkeys(nint hwnd, Preferences settings) : IDisposable
             {
                 if (_active[i] != 0 && _active[i] != requested[i])
                 {
-                    Keyboard.UnregisterHotKey(hwnd, _active[i]);
+                    PInvoke.UnregisterHotKey(hwnd, _active[i]);
                     _active[i] = 0;
                 }
             }
@@ -50,7 +52,8 @@ internal sealed class Hotkeys(nint hwnd, Preferences settings) : IDisposable
                 int key = requested[i];
                 if (key != 0 && _active[i] == 0)
                 {
-                    if (!_active.Contains(key) && Keyboard.RegisterHotKey(hwnd, key, (uint)(key >> 8) | 0x4000, (uint)(key & 255)))
+                    var modifiers = (HOT_KEY_MODIFIERS)(key >> 8) | HOT_KEY_MODIFIERS.MOD_NOREPEAT;
+                    if (!_active.Contains(key) && PInvoke.RegisterHotKey(hwnd, key, modifiers, (uint)(key & 255)))
                         _active[i] = key;
                     else
                         conflicts.Add($"{Labels[i]}（{Format(key)}）");
@@ -87,7 +90,7 @@ internal sealed class Hotkeys(nint hwnd, Preferences settings) : IDisposable
     {
         foreach (int key in _active)
         {
-            if (key != 0) Keyboard.UnregisterHotKey(hwnd, key);
+            if (key != 0) PInvoke.UnregisterHotKey(hwnd, key);
         }
     }
 }

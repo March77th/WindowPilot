@@ -1,9 +1,14 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Text;
 using WindowPilot.Core;
-using WindowPilot.Interop;
-using static WindowPilot.Interop.NativeWindow;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Dwm;
+using Windows.Win32.Graphics.Gdi;
+using Windows.Win32.System.Threading;
+using Windows.Win32.UI.WindowsAndMessaging;
+using static Windows.Win32.PInvoke;
+using static Windows.Win32.UI.WindowsAndMessaging.SET_WINDOW_POS_FLAGS;
+using static Windows.Win32.UI.WindowsAndMessaging.WINDOW_EX_STYLE;
 
 namespace WindowPilot.Services;
 
@@ -14,21 +19,18 @@ internal sealed class WindowController(Preferences settings)
         public Point Center => new(Visible.X + Visible.Width / 2, Visible.Y + Visible.Height / 2);
     }
 
-    internal static Size VisibleSize(nint hwnd) => Measure(hwnd).Visible.Size;
+    internal static Size VisibleSize(HWND hwnd) => Measure(hwnd).Visible.Size;
 
-    private static Frame Measure(nint hwnd)
+    private static unsafe Frame Measure(HWND hwnd)
     {
         GetWindowRect(hwnd, out var outer);
-        int hr = DwmGetWindowAttribute(hwnd, 9, out Rect visible, Marshal.SizeOf<Rect>());
-        return new(outer.Bounds, hr == 0 ? visible.Bounds : outer.Bounds);
+        RECT visible;
+        var hr = DwmGetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_EXTENDED_FRAME_BOUNDS, &visible, (uint)sizeof(RECT));
+        return new(outer, hr.Succeeded ? visible : outer);
     }
 
-    private static MonitorInfo MonitorAt(Point point)
-    {
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        GetMonitorInfo(MonitorFromPoint(point, 2), ref info);
-        return info;
-    }
+    private static MonitorInfo MonitorAt(Point point) =>
+        WindowCatalog.Display(MonitorFromPoint(point, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST));
 
     private MonitorInfo Target(MonitorInfo original)
     {
@@ -39,62 +41,55 @@ internal sealed class WindowController(Preferences settings)
         }
         else if (settings.Display == "cursor")
         {
-            Shell.GetCursorPos(out var cursor);
-            target = MonitorAt(new(cursor.X, cursor.Y));
+            GetCursorPos(out var cursor);
+            target = MonitorAt(cursor);
         }
         else if (settings.Display != "original")
         {
-            EnumDisplayMonitors(0, 0, (handle, _, _, _) =>
-            {
-                var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-                GetMonitorInfo(handle, ref info);
-                if (info.Device == settings.Display)
-                {
-                    target = info;
-                }
-                return info.Device != settings.Display;
-            }, 0);
+            target = WindowCatalog.Displays().FirstOrDefault(screen => screen.Device == settings.Display, original);
         }
         return target;
     }
 
-    private static bool Usable(nint hwnd, uint process, CancellationToken token)
+    private static bool Usable(HWND hwnd, uint process, CancellationToken token)
     {
-        Shell.GetWindowThreadProcessId(hwnd, out var current);
+        GetWindowThreadProcessId(hwnd, out var current);
         return !token.IsCancellationRequested && current == process && IsWindowVisible(hwnd)
             && !IsIconic(hwnd) && !IsHungAppWindow(hwnd);
     }
 
-    internal static bool IsApplication(nint hwnd, bool manual = false)
+    internal static unsafe bool IsApplication(HWND hwnd, bool manual = false)
     {
-        int style = GetWindowLongW(hwnd, -20);
+        var style = (WINDOW_EX_STYLE)GetWindowLong(hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
         // 手动操作允许活动工具窗和从属对话框，自动布局仍只处理独立应用窗口。
-        DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int));
-        return (style & 0x08000000) == 0 && cloaked == 0 && GetAncestor(hwnd, 2) == hwnd
-            && (manual || ((style & 0x80) == 0 && (GetWindow(hwnd, 4) == 0 || (style & 0x40000) != 0)))
+        int cloaked = 0;
+        DwmGetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_CLOAKED, &cloaked, sizeof(int));
+        return (style & WS_EX_NOACTIVATE) == 0 && cloaked == 0 && GetAncestor(hwnd, GET_ANCESTOR_FLAGS.GA_ROOT) == hwnd
+            && (manual || ((style & WS_EX_TOOLWINDOW) == 0
+                && (GetWindow(hwnd, GET_WINDOW_CMD.GW_OWNER).IsNull || (style & WS_EX_APPWINDOW) != 0)))
             && WindowCatalog.ClassName(hwnd) is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "#32768" or "tooltips_class32");
     }
 
     private static bool FullScreen(Frame frame, MonitorInfo monitor) =>
-        frame.Visible == monitor.Screen.Bounds;
+        frame.Visible == monitor.Screen;
 
     internal static string? ProcessPath(uint process)
     {
-        using var handle = OpenProcess(0x1000, false, process);
+        using var handle = OpenProcess_SafeHandle(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, process);
         const int ErrorInsufficientBuffer = 122;
-        var path = new StringBuilder(260);
+        var path = new char[260];
         while (!handle.IsInvalid)
         {
-            int length = path.Capacity;
-            if (QueryFullProcessImageName(handle, 0, path, ref length)) return path.ToString();
+            uint length = (uint)path.Length;
+            if (QueryFullProcessImageName(handle, 0, path, ref length)) return new string(path, 0, (int)length);
             if (Marshal.GetLastPInvokeError() != ErrorInsufficientBuffer) break;
-            path.Capacity *= 2;
+            path = new char[path.Length * 2];
         }
         return null;
     }
 
     // 首次显示后等窗口位置和大小连续稳定，给延迟标题留出时间。
-    private async Task WaitForLayoutAsync(nint hwnd, uint process, CancellationToken token)
+    private async Task WaitForLayoutAsync(HWND hwnd, uint process, CancellationToken token)
     {
         long deadline = Environment.TickCount64 + 1200;
         Rectangle previous = default;
@@ -103,25 +98,25 @@ internal sealed class WindowController(Preferences settings)
         {
             await Task.Delay(60);
             if (!Usable(hwnd, process, token) || !IsApplication(hwnd) || !GetWindowRect(hwnd, out var rect)) break;
-            stable = rect.Bounds == previous ? stable + 1 : 0;
-            previous = rect.Bounds;
+            stable = (Rectangle)rect == previous ? stable + 1 : 0;
+            previous = rect;
             if (stable >= 2 && (!settings.Centering.Enabled || GetWindowTextLength(hwnd) > 0)) break;
         }
         while (Environment.TickCount64 < deadline);
     }
 
-    private static async Task RestoreAsync(nint hwnd, uint process, CancellationToken token)
+    private static async Task RestoreAsync(HWND hwnd, uint process, CancellationToken token)
     {
         if (Usable(hwnd, process, token) && IsZoomed(hwnd))
         {
-            ShowWindowAsync(hwnd, 4); // SW_SHOWNOACTIVATE
+            ShowWindowAsync(hwnd, SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE);
             long deadline = Environment.TickCount64 + 1000;
             while (Usable(hwnd, process, token) && IsZoomed(hwnd) && Environment.TickCount64 < deadline)
                 await Task.Delay(20);
         }
     }
 
-    public async Task ApplyAsync(nint hwnd, uint process, CancellationToken token)
+    public async Task ApplyAsync(HWND hwnd, uint process, CancellationToken token)
     {
         await WaitForLayoutAsync(hwnd, process, token);
         if (process != Environment.ProcessId && Usable(hwnd, process, token) && IsApplication(hwnd)
@@ -135,7 +130,7 @@ internal sealed class WindowController(Preferences settings)
             bool maximized = IsZoomed(hwnd);
             if (!maximized && !FullScreen(frame, original) && rule?.Maximize == true)
             {
-                ShowWindowAsync(hwnd, 3); // SW_SHOWMAXIMIZED
+                ShowWindowAsync(hwnd, SHOW_WINDOW_CMD.SW_SHOWMAXIMIZED);
             }
             else if (rule?.Maximize != true && (maximized ? rule != null : !FullScreen(frame, original)))
             {
@@ -144,12 +139,12 @@ internal sealed class WindowController(Preferences settings)
                 bool listed = list.Any(entry => entry.Matches(exe, className));
                 Size expected = rule == null ? frame.Visible.Size : new(rule.Width, rule.Height);
                 // 空标题可能是启动画面，明确指定的尺寸规则仍然生效。
-                bool center = GetWindowTextLength(hwnd) > 0 && WindowLayout.ShouldCenter(options, listed, expected, original.Screen.Bounds.Size);
+                bool center = GetWindowTextLength(hwnd) > 0 && WindowLayout.ShouldCenter(options, listed, expected, original.Screen.Size);
                 if (center || rule != null)
                 {
                     var target = center ? Target(original) : original;
                     if (maximized) await RestoreAsync(hwnd, process, token);
-                    Size? size = rule == null ? null : WindowLayout.Limit(expected, target.Work.Bounds);
+                    Size? size = rule == null ? null : WindowLayout.Limit(expected, target.Work);
                     await Task.Run(() => Place(hwnd, process, target, center, size, token));
                 }
             }
@@ -159,14 +154,14 @@ internal sealed class WindowController(Preferences settings)
     public Task<bool> CenterForegroundAsync()
     {
         var hwnd = GetForegroundWindow();
-        Shell.GetWindowThreadProcessId(hwnd, out var process);
+        GetWindowThreadProcessId(hwnd, out var process);
         var frame = Measure(hwnd);
         var monitor = MonitorAt(frame.Center);
-        bool allowed = hwnd != 0 && !IsZoomed(hwnd) && !FullScreen(frame, monitor) && IsApplication(hwnd, manual: true);
+        bool allowed = !hwnd.IsNull && !IsZoomed(hwnd) && !FullScreen(frame, monitor) && IsApplication(hwnd, manual: true);
         return Task.Run(() => allowed && Place(hwnd, process, monitor, true, null, CancellationToken.None));
     }
 
-    internal static Rectangle WorkArea(nint hwnd) => MonitorAt(Measure(hwnd).Center).Work.Bounds;
+    internal static Rectangle WorkArea(HWND hwnd) => MonitorAt(Measure(hwnd).Center).Work;
 
     public static async Task<bool> ResizeAsync(WindowTarget window, Preset preset, bool center, CancellationToken token)
     {
@@ -184,11 +179,11 @@ internal sealed class WindowController(Preferences settings)
         return success;
     }
 
-    private static bool Place(nint hwnd, uint process, MonitorInfo target, bool center, Size? requested, CancellationToken token)
+    private static bool Place(HWND hwnd, uint process, MonitorInfo target, bool center, Size? requested, CancellationToken token)
     {
         bool success = false;
-        var work = target.Work.Bounds;
-        const uint flags = NoZOrder | NoActivate;
+        var work = target.Work;
+        const SET_WINDOW_POS_FLAGS flags = SWP_NOZORDER | SWP_NOACTIVATE;
         if (work.Width > 0 && work.Height > 0 && Usable(hwnd, process, token) && !IsZoomed(hwnd))
         {
             var frame = Measure(hwnd);
@@ -196,7 +191,7 @@ internal sealed class WindowController(Preferences settings)
             bool crossed = MonitorAt(frame.Center).Device != target.Device;
             if (crossed)
             {
-                SetWindowPos(hwnd, 0, work.X, work.Y, 0, 0, flags | NoSize);
+                SetWindowPos(hwnd, default, work.X, work.Y, 0, 0, flags | SWP_NOSIZE);
                 frame = Measure(hwnd);
             }
             bool reached = !crossed || MonitorAt(frame.Center).Device == target.Device;
@@ -206,7 +201,7 @@ internal sealed class WindowController(Preferences settings)
                 long height = (long)size.Height + frame.Outer.Height - frame.Visible.Height;
                 if (width <= int.MaxValue && height <= int.MaxValue)
                 {
-                    SetWindowPos(hwnd, 0, 0, 0, (int)width, (int)height, flags | NoMove);
+                    SetWindowPos(hwnd, default, 0, 0, (int)width, (int)height, flags | SWP_NOMOVE);
                     frame = Measure(hwnd);
                 }
                 else
@@ -219,7 +214,7 @@ internal sealed class WindowController(Preferences settings)
                 var point = WindowLayout.Position(work, frame.Visible, center);
                 int x = point.X + frame.Outer.X - frame.Visible.X;
                 int y = point.Y + frame.Outer.Y - frame.Visible.Y;
-                success = SetWindowPos(hwnd, 0, x, y, 0, 0, flags | NoSize)
+                success = SetWindowPos(hwnd, default, x, y, 0, 0, flags | SWP_NOSIZE)
                     && Measure(hwnd).Visible.Location == point && (requested == null || frame.Visible.Size == requested);
             }
         }

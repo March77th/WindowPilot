@@ -1,7 +1,9 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using WindowPilot.Interop;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
 using WindowPilot.Services;
 using WindowPilot.Views;
 using Windows.Graphics;
@@ -58,7 +60,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
             DisplayArea.GetFromPoint(new PointInt32(saved.X, saved.Y), DisplayAreaFallback.Nearest);
         var area = screen.WorkArea;
         // 宿主可能仍在另一块屏幕上，按目标屏的有效 DPI 恢复外框尺寸。
-        Shell.GetDpiForMonitor(Microsoft.UI.Win32Interop.GetMonitorFromDisplayId(screen.DisplayId), 0, out uint dpi, out _);
+        PInvoke.GetDpiForMonitor((HMONITOR)Microsoft.UI.Win32Interop.GetMonitorFromDisplayId(screen.DisplayId), 0, out uint dpi, out _).ThrowOnFailure();
         double scale = dpi / 96d;
         int width = (int)Math.Min(Math.Round((saved?.WidthDip ?? 1200) * scale), area.Width);
         int height = (int)Math.Min(Math.Round((saved?.HeightDip ?? 800) * scale), area.Height);
@@ -73,7 +75,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
         if ((args.DidPositionChange || args.DidSizeChange) &&
             sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
         {
-            double scale = Shell.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
+            double scale = PInvoke.GetDpiForWindow((HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
             _preferences.Bounds = new(sender.Position.X, sender.Position.Y, sender.Size.Width / scale, sender.Size.Height / scale);
         }
     }
@@ -103,11 +105,11 @@ public sealed partial class MainWindow : UserControl, IDisposable
             RestoreBounds();
             _host.AppWindow.Changed += TrackBounds;
         }
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(_host);
-        if (!Shell.SetForegroundWindow(hwnd))
+        var hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host);
+        if (!PInvoke.SetForegroundWindow(hwnd))
         {
             // 后台启动没有前台权限时，通过任务栏提醒用户。
-            Shell.FlashWindow(hwnd, true);
+            PInvoke.FlashWindow(hwnd, true);
         }
     }
 
