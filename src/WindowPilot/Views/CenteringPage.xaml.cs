@@ -179,10 +179,9 @@ public sealed partial class CenteringPage : Page
 
     private async Task EditAsync(WindowMatch app, SizeRule? rule, WindowTarget? target)
     {
-        var note = new TextBox { Header = "备注（选填，最多 20 个字）", Text = app.Note };
+        var note = new TextBox { Text = app.Note };
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(WindowPicker.Identity(app, $"进程名　{app.Process}\n窗口类名　{app.ClassName}"));
-        content.Children.Add(note);
         var size = target?.Size ?? default;
         var fields = new SizeFields(rule?.Width ?? size.Width, rule?.Height ?? size.Height);
         var maximize = new CheckBox { Content = "最大化窗口", IsChecked = rule?.Maximize == true };
@@ -194,14 +193,34 @@ public sealed partial class CenteringPage : Page
             void UpdateFields() => fields.WidthBox.IsEnabled = fields.HeightBox.IsEnabled = maximize.IsChecked != true;
             UpdateFields();
             maximize.Click += (_, _) => UpdateFields();
+
+            // 给字数和文本框自带的清除按钮分别留出空间。
+            note.Padding = new Thickness(10, 5, 54, 6);
+            var count = new TextBlock
+            {
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 36, 0), FontSize = 12, Opacity = 0.7, IsHitTestVisible = false
+            };
+            void UpdateCount() => count.Text = $"{new StringInfo(note.Text).LengthInTextElements}/20";
+            UpdateCount();
+            note.TextChanging += (_, _) => UpdateCount();
+            note.BeforeTextChanging += (_, e) => e.Cancel = new StringInfo(e.NewText).LengthInTextElements > 20;
+            content.Children.Add(new StackPanel
+            {
+                Spacing = 4, Children = { new TextBlock { Text = "备注" }, new Grid { Children = { note, count } } }
+            });
+        }
+        else
+        {
+            note.Header = "备注（选填，最多 20 个字）";
+            content.Children.Add(note);
         }
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         content.Children.Add(error);
         var dialog = AppDialog.Create(this, _rules ? "窗口尺寸规则" : "名单备注", content, "保存");
         if (_rules)
         {
-            dialog.Resources["ContentDialogMinWidth"] = dialog.Resources["ContentDialogMaxWidth"] = 400d;
-            dialog.Resources["ContentDialogMinHeight"] = dialog.Resources["ContentDialogMaxHeight"] = 480d;
+            AppDialog.ConfigureSizeEditor(dialog, 400, 480);
         }
         dialog.SecondaryButtonClick += (_, args) =>
         {

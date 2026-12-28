@@ -5,6 +5,17 @@ namespace WindowPilot.Views;
 
 internal static class AppDialog
 {
+    public static void ConfigureSizeEditor(ContentDialog dialog, double width, double height)
+    {
+        dialog.Resources["ContentDialogMinWidth"] = dialog.Resources["ContentDialogMaxWidth"] = width;
+        dialog.Resources["ContentDialogMinHeight"] = dialog.Resources["ContentDialogMaxHeight"] = height;
+        // 让内容容器先接收焦点，按 Tab 再进入表单。
+        var content = (FrameworkElement)dialog.Content;
+        content.IsTabStop = true;
+        content.UseSystemFocusVisuals = false;
+        dialog.Opened += (_, _) => content.Focus(FocusState.Programmatic);
+    }
+
     // WinUI 按 Primary、Secondary 从左到右排列，右侧操作作为默认按钮。
     public static ContentDialog Create(FrameworkElement owner, object title, object content, string confirm) => new()
     {
