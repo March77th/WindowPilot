@@ -1,9 +1,6 @@
 using System.ComponentModel;
-using System.Runtime.InteropServices;
+using Meziantou.Framework.Win32;
 using WindowPilot.Services;
-using Windows.Win32.Security.Credentials;
-using static Windows.Win32.PInvoke;
-using static Windows.Win32.Security.Credentials.CRED_TYPE;
 
 namespace WindowPilot.Interop;
 
@@ -15,44 +12,37 @@ internal static class CredentialStore
     private const string Target = "WindowPilot/WebDAV";
 #endif
 
-    public static unsafe void Write(DavConnection connection, string password)
+    public static void Write(DavConnection connection, string password)
     {
-        // 仅在同步写入期间固定字符串，密码按 UTF-16 字节数保存。
-        fixed (char* target = Target, user = connection.User, address = connection.Address, secret = password)
+        try
         {
-            var credential = new CREDENTIALW
-            {
-                Type = CRED_TYPE_GENERIC, Persist = CRED_PERSIST.CRED_PERSIST_LOCAL_MACHINE,
-                TargetName = target, UserName = user, Comment = address,
-                CredentialBlobSize = (uint)password.Length * sizeof(char), CredentialBlob = (byte*)secret
-            };
-            if (!CredWrite(credential, 0)) throw new Win32Exception(Marshal.GetLastPInvokeError());
+            CredentialManager.WriteCredential(Target, connection.User, password, connection.Address, CredentialPersistence.LocalMachine);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // 组件提前检查长度，沿用原来的凭据写入失败回滚流程。
+            throw new Win32Exception(87, "地址或密码超过 Windows 凭据长度限制。");
         }
     }
 
-    public static unsafe string? Read(DavConnection connection)
+    public static string? Read(DavConnection connection)
     {
-        string? password = null;
-        if (CredRead(Target, CRED_TYPE_GENERIC, out var credential))
+        Credential? credential;
+        try
         {
-            using (credential)
-            {
-                var record = credential.DangerousValue;
-                // 地址或账户被改动后，不将原凭据发往新的服务器。
-                if (record->Comment.ToString() == connection.Address && record->UserName.ToString() == connection.User)
-                {
-                    password = new string((char*)record->CredentialBlob, 0, (int)record->CredentialBlobSize / sizeof(char));
-                }
-            }
+            credential = CredentialManager.ReadCredential(Target);
         }
-        return password;
+        catch (Win32Exception)
+        {
+            // 凭据不可读时仍允许重新连接。
+            return null;
+        }
+
+        // 仅向原地址和账户提供密码，空密码与缺失凭据分开处理。
+        return credential != null && credential.Comment == connection.Address && credential.UserName == connection.User
+            ? credential.Password ?? string.Empty
+            : null;
     }
 
-    public static void Delete()
-    {
-        if (!CredDelete(Target, CRED_TYPE_GENERIC) && Marshal.GetLastPInvokeError() != 1168)
-        {
-            throw new Win32Exception(Marshal.GetLastPInvokeError());
-        }
-    }
+    public static void Delete() => CredentialManager.TryDeleteCredential(Target);
 }

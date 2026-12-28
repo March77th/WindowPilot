@@ -30,6 +30,7 @@
     <Manifest Include="$(ApplicationManifest)" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
+    <PackageReference Include="Meziantou.Framework.Win32.CredentialManager" Version="3.0.15" />
     <!-- 托盘组件依赖旧版 SDK 总包，沿用下方已拆分的 WinUI 和 Runtime。 -->
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250108002" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.382" PrivateAssets="all" />

@@ -1,10 +1,6 @@
 AllowSetForegroundWindow
 ChangeWindowMessageFilterEx
 CreateMutexEx
-CredDelete
-CredFree
-CredRead
-CredWrite
 DefSubclassProc
 DwmGetWindowAttribute
 EnumDisplayMonitors
