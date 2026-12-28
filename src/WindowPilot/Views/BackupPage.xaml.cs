@@ -71,20 +71,22 @@ public sealed partial class BackupPage : Page
         COMException or FormatException or HttpRequestException or OperationCanceledException or System.Xml.XmlException or Win32Exception or
         InvalidOperationException or ArgumentException or JsonException;
 
-    private static string Describe(Exception ex) => ex switch
+    private static string Describe(Exception ex, bool testing = false) => ex switch
     {
         JsonException => "备份格式或版本无效，未应用设置。",
+        UriFormatException when testing => "WebDAV 地址无效",
+        System.Xml.XmlException when testing => "WebDAV 目录不可用",
         System.Xml.XmlException => "服务器返回的 WebDAV 文件信息无效。",
-        OperationCanceledException => "请求超时，请检查网络后重试。",
+        OperationCanceledException => testing ? "连接超时" : "请求超时，请检查网络后重试。",
         HttpRequestException http => (int?)http.StatusCode switch
         {
-            401 => "登录失败，请检查用户名和应用密码。",
-            403 => "服务器拒绝访问，请检查目录权限。",
-            404 => "找不到云端备份或目录，请检查连接设置。",
+            401 => testing ? "用户名或密码错误" : "登录失败，请检查用户名和应用密码。",
+            403 => testing ? "没有访问权限" : "服务器拒绝访问，请检查目录权限。",
+            404 => testing ? "WebDAV 目录不存在" : "找不到云端备份或目录，请检查连接设置。",
             405 or 501 => "服务器不支持所需的 WebDAV 操作。",
             429 => "请求过于频繁，请稍后重试。",
             507 => "云端剩余空间不足。",
-            null => "无法连接服务器，请检查地址和网络。",
+            null => testing ? "无法连接服务器" : "无法连接服务器，请检查地址和网络。",
             var code => $"WebDAV 请求失败（HTTP {code}）。"
         },
         _ => ex.Message
@@ -228,33 +230,25 @@ public sealed partial class BackupPage : Page
         user.TextChanged += (_, _) => Invalidate();
         password.PasswordChanged += (_, _) => Invalidate();
         CancellationTokenSource? testing = null;
-        dialog.Closing += (_, closing) =>
-        {
-            if (testing != null)
-            {
-                closing.Cancel = true;
-                testing.Cancel();
-                result.Text = "正在取消并清理测试文件…";
-            }
-        };
+        dialog.Closing += (_, _) => testing?.Cancel();
         test.Click += async (_, _) =>
         {
             dialog.IsSecondaryButtonEnabled = false;
             test.IsEnabled = address.IsEnabled = user.IsEnabled = password.IsEnabled = false;
             using var cancellation = new CancellationTokenSource();
             testing = cancellation;
-            result.Text = "正在验证备份的创建、覆盖、读回和清理…";
+            result.Text = "正在测试连接…";
             try
             {
                 var dav = new WebDav(new(address.Text.Trim(), user.Text), password.Password, cancellation.Token);
                 await dav.TestAsync();
                 cancellation.Token.ThrowIfCancellationRequested();
-                result.Text = "新建、覆盖和清理验证通过，将使用 WindowPilot/settings.json。";
+                result.Text = "连接成功";
                 dialog.IsSecondaryButtonEnabled = true;
             }
             catch (Exception ex) when (Expected(ex))
             {
-                result.Text = ex is OperationCanceledException && cancellation.IsCancellationRequested ? "已取消测试。" : Describe(ex);
+                if (!cancellation.IsCancellationRequested) result.Text = Describe(ex, testing: true);
             }
             finally
             {

@@ -17,6 +17,7 @@ internal sealed class WebDav
     };
     private readonly AuthenticationHeaderValue _authorization;
     private readonly CancellationToken _token;
+    private readonly Uri _server;
     private readonly Uri _directory;
     private Uri File => new(_directory, "settings.json");
 
@@ -30,7 +31,8 @@ internal sealed class WebDav
             throw new FormatException("请输入不含凭据、查询或片段的 WebDAV 目录地址。");
         }
         if (connection.User.Contains(':')) throw new FormatException("WebDAV 用户名不能包含冒号。");
-        _directory = new Uri(server.AbsoluteUri.TrimEnd('/') + "/WindowPilot/");
+        _server = new Uri(server.AbsoluteUri.TrimEnd('/') + "/");
+        _directory = new Uri(_server, "WindowPilot/");
         var bytes = Encoding.UTF8.GetBytes($"{connection.User}:{password}");
         _authorization = new("Basic", Convert.ToBase64String(bytes));
     }
@@ -69,14 +71,12 @@ internal sealed class WebDav
                     next.UserInfo.Length != 0 || next.Query.Length != 0 || next.Fragment.Length != 0)
                     throw new IOException("WebDAV 重定向地址不安全或无效，请直接填写最终目录地址。");
                 // 禁止把临时文件的写入或删除重定向到正式备份。
-                if (method is not ("GET" or "HEAD") && next.Segments[^1].TrimEnd('/') != url.Segments[^1].TrimEnd('/'))
+                if (method is not ("GET" or "HEAD" or "PROPFIND") && next.Segments[^1].TrimEnd('/') != url.Segments[^1].TrimEnd('/'))
                     throw new IOException("WebDAV 重定向改变了目标名称，已停止写入。");
                 url = next;
             }
         }
     }
-
-    public Task<RemoteFile?> InspectAsync() => InspectAsync(File);
 
     public Task<RemoteFile?> GetBackupInfoAsync() => ReadHeadersAsync(File);
 
@@ -93,8 +93,9 @@ internal sealed class WebDav
         return new RemoteFile(tag, response.Content.Headers.LastModified);
     }
 
-    private async Task<RemoteFile?> InspectAsync(Uri url)
+    public async Task<RemoteFile?> InspectAsync()
     {
+        var url = File;
         var file = await ReadHeadersAsync(url);
         // 坚果云的 HEAD 不返回版本号，If-Match 需要 getetag 的原始值。
         if (file != null && url.IdnHost.Equals("dav.jianguoyun.com", StringComparison.OrdinalIgnoreCase))
@@ -121,41 +122,36 @@ internal sealed class WebDav
 
     public async Task TestAsync()
     {
-        using var make = await Send("MKCOL", _directory);
-        if (make.StatusCode == HttpStatusCode.Conflict)
-            throw new IOException("无法创建 WindowPilot 目录，请确认填写的 WebDAV 上级目录已存在。");
-        if (make.StatusCode != HttpStatusCode.MethodNotAllowed) make.EnsureSuccessStatusCode();
-
-        // 仅使用默认配置和随机文件名，不上传用户数据。
-        await WithTempAsync(".json", async probe =>
-        {
-            var sample = new Preferences();
-            await UploadAsync(probe, sample.Export().ToJsonString(), null);
-            var current = await InspectAsync(probe) ?? throw new IOException("找不到刚创建的测试文件。");
-            sample.Bindings = [0, 0];
-            await UploadAsync(probe, sample.Export().ToJsonString(), current);
-            return false;
-        });
+        // 只查询用户填写的目录，避免将普通网页或文件误判为可用目录。
+        using var response = await Send("PROPFIND", _server);
+        response.EnsureSuccessStatusCode();
+        XNamespace dav = "DAV:";
+        var xml = XDocument.Parse(await response.Content.ReadAsStringAsync());
+        var properties = xml.Element(dav + "multistatus")?.Element(dav + "response")?.Elements(dav + "propstat");
+        if (properties?.Any(p => p.Element(dav + "status")?.Value.Contains(" 200") == true &&
+            p.Element(dav + "prop")?.Element(dav + "resourcetype")?.Element(dav + "collection") != null) != true)
+            throw new IOException("WebDAV 目录不可用");
     }
 
-    public Task TransferAsync(string json, RemoteFile? current) => UploadAsync(File, json, current);
-
-    private async Task UploadAsync(Uri url, string json, RemoteFile? current)
+    public async Task TransferAsync(string json, RemoteFile? current)
     {
+        if (current == null)
+        {
+            // 目录已存在时，WebDAV 返回 405。
+            using var make = await Send("MKCOL", _directory);
+            if (make.StatusCode == HttpStatusCode.Conflict)
+                throw new IOException("无法创建 WindowPilot 目录，请确认填写的 WebDAV 上级目录已存在。");
+            if (make.StatusCode != HttpStatusCode.MethodNotAllowed) make.EnsureSuccessStatusCode();
+        }
+
         if (current?.ETag != null)
         {
-            await CommitAsync(url, json, current, null);
+            await CommitAsync(File, json, current, null);
         }
         else
         {
             // 首次创建坚持使用 MOVE + Overwrite:F，坚果云会忽略 PUT 的 If-None-Match:*。
-            await WithTempAsync(".tmp", async temp =>
-            {
-                using var put = await Send("PUT", temp, json);
-                put.EnsureSuccessStatusCode();
-                if (await ReadAsync(temp) != json) throw new IOException("远程临时文件校验失败。");
-                return await CommitAsync(url, json, current, temp);
-            });
+            await UploadWithTempAsync(json, current);
         }
     }
 
@@ -194,14 +190,17 @@ internal sealed class WebDav
         return moved;
     }
 
-    private async Task WithTempAsync(string extension, Func<Uri, Task<bool>> operation)
+    private async Task UploadWithTempAsync(string json, RemoteFile? current)
     {
-        var temp = new Uri(_directory, $"{Guid.NewGuid():N}{extension}");
+        var temp = new Uri(_directory, $"{Guid.NewGuid():N}.tmp");
         bool moved = false;
         Exception? failure = null;
         try
         {
-            moved = await operation(temp);
+            using var put = await Send("PUT", temp, json);
+            put.EnsureSuccessStatusCode();
+            if (await ReadAsync(temp) != json) throw new IOException("远程临时文件校验失败。");
+            moved = await CommitAsync(File, json, current, temp);
         }
         catch (Exception ex)
         {
