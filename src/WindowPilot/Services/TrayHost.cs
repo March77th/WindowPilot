@@ -1,54 +1,70 @@
-using System.Runtime.InteropServices;
-using Microsoft.UI.Xaml;
-using Windows.Win32;
+using H.NotifyIcon;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Shell;
 using Windows.Win32.UI.WindowsAndMessaging;
 using static Windows.Win32.PInvoke;
-using static Windows.Win32.UI.Shell.NOTIFY_ICON_DATA_FLAGS;
-using static Windows.Win32.UI.Shell.NOTIFY_ICON_MESSAGE;
-using static Windows.Win32.UI.WindowsAndMessaging.TRACK_POPUP_MENU_FLAGS;
 
 namespace WindowPilot.Services;
 
 internal sealed class TrayHost : IDisposable
 {
-    private const uint TrayMessage = WM_APP + 1;
-    private readonly DestroyIconSafeHandle _image = ExtractIcon(Environment.ProcessPath!, 0);
     private static readonly uint ShowMessage = RegisterWindowMessage("WindowPilot.ShowSettings");
     private static readonly uint QuitMessage = RegisterWindowMessage("WindowPilot.QuitForUninstall");
-    private readonly uint _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
-    // 不激活宿主，保留 WinUI 消息循环及接收广播所需的顶层 HWND。
-    private readonly Window _host = new();
+    private readonly TaskbarIcon _icon;
     private readonly SUBCLASSPROC _callback;
-    private readonly Action _show;
-    private readonly Action _quit;
-    private NOTIFYICONDATAW _icon;
+    private readonly HWND _hwnd;
     public Hotkeys Hotkeys { get; }
-    private readonly DispatcherTimer _retry = new() { Interval = TimeSpan.FromSeconds(2) };
 
     public TrayHost(string name, Action show, Action quit, Preferences preferences)
     {
-        _show = show;
-        _quit = quit;
-        _host.AppWindow.IsShownInSwitchers = false;
-        _callback = HandleMessage;
-        var hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host);
-        Hotkeys = new Hotkeys(hwnd, preferences);
-        SetWindowSubclass(hwnd, _callback, 1, 0);
-        ChangeWindowMessageFilterEx(hwnd, _taskbarCreated, WINDOW_MESSAGE_FILTER_ACTION.MSGFLT_ALLOW);
-        _icon = new NOTIFYICONDATAW
+        var open = new XamlUICommand();
+        var exit = new XamlUICommand();
+        open.ExecuteRequested += (_, _) => show();
+
+        _icon = new TaskbarIcon
         {
-            cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATAW>(),
-            hWnd = hwnd, uID = 1,
-            uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
-            uCallbackMessage = TrayMessage,
-            hIcon = (HICON)_image.DangerousGetHandle(),
-            szTip = "WindowPilot · 运行中"
+            Icon = new System.Drawing.Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico")),
+            ToolTipText = "WindowPilot",
+            NoLeftClickDelay = true,
+            LeftClickCommand = open,
+            ContextFlyout = new MenuFlyout
+            {
+                Items =
+                {
+                    new MenuFlyoutItem { Text = "打开设置", Command = open },
+                    new MenuFlyoutItem { Text = "退出程序", Command = exit }
+                }
+            }
         };
-        _retry.Tick += (_, _) => RegisterIcon();
-        RegisterIcon();
-        _host.Title = name;
+        void RequestQuit() => _icon.DispatcherQueue.TryEnqueue(() => quit());
+        exit.ExecuteRequested += (_, _) => RequestQuit();
+        try
+        {
+            _icon.ForceCreate(enablesEfficiencyMode: false);
+        }
+        catch (InvalidOperationException) when (_icon.TrayIcon.MessageWindow.IsCreated)
+        {
+            // 登录时托盘可能尚未就绪，组件收到 TaskbarCreated 后会重建图标。
+        }
+
+        // 复用组件的消息窗口接收快捷键、重复启动和安装器退出请求。
+        _hwnd = (HWND)_icon.TrayIcon.MessageWindow.Handle;
+        Hotkeys = new Hotkeys(_hwnd, preferences);
+        _callback = HandleMessage;
+        SetWindowSubclass(_hwnd, _callback, 1, 0);
+        ChangeWindowMessageFilterEx(_hwnd, RegisterWindowMessage("TaskbarCreated"), WINDOW_MESSAGE_FILTER_ACTION.MSGFLT_ALLOW);
+        SetWindowText(_hwnd, name);
+
+        LRESULT HandleMessage(HWND window, uint message, WPARAM wParam, LPARAM lParam, nuint id, nuint data)
+        {
+            if (message == WM_HOTKEY) Hotkeys.Dispatch((int)wParam.Value);
+            else if (message == ShowMessage) _icon.DispatcherQueue.TryEnqueue(() => show());
+            else if (message == QuitMessage) RequestQuit();
+
+            return DefSubclassProc(window, message, wParam, lParam);
+        }
     }
 
     public static void ActivateExisting(string name)
@@ -72,83 +88,22 @@ internal sealed class TrayHost : IDisposable
         }
     }
 
-    private LRESULT HandleMessage(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam, nuint id, nuint data)
-    {
-        if (message == WM_HOTKEY)
-        {
-            Hotkeys.Dispatch((int)wParam.Value);
-        }
-        else if (message == QuitMessage)
-        {
-            _host.DispatcherQueue.TryEnqueue(() => _quit());
-        }
-        else if (message == _taskbarCreated)
-        {
-            RegisterIcon();
-        }
-        else if (message == ShowMessage || (message == TrayMessage && lParam.Value == WM_LBUTTONUP))
-        {
-            _host.DispatcherQueue.TryEnqueue(() => _show());
-        }
-        else if (message == TrayMessage && lParam.Value == WM_RBUTTONUP)
-        {
-            OpenMenu();
-        }
-
-        return DefSubclassProc(hwnd, message, wParam, lParam);
-    }
-
-    private void RegisterIcon()
-    {
-        // 登录或资源管理器重启时，通知区域可能尚未就绪。
-        if (Shell_NotifyIcon(NIM_ADD, _icon) || Shell_NotifyIcon(NIM_MODIFY, _icon))
-        {
-            _retry.Stop();
-        }
-        else
-        {
-            _retry.Start();
-        }
-    }
-
     public void Notify(string message)
     {
-        _icon.uFlags |= NIF_INFO;
-        _icon.szInfoTitle = "WindowPilot";
-        _icon.szInfo = message.AsSpan(0, Math.Min(message.Length, 255));
-        Shell_NotifyIcon(NIM_MODIFY, _icon);
-        _icon.uFlags &= ~NIF_INFO;
-    }
-
-    private void OpenMenu()
-    {
-        using var menu = CreatePopupMenu_SafeHandle();
-        AppendMenu(menu, 0, 1, "打开设置");
-        AppendMenu(menu, 0, 2, "退出程序");
-        GetCursorPos(out var point);
-        SetForegroundWindow(_icon.hWnd);
-        // TPM_RETURNCMD 通过 BOOL 的原始数值返回菜单项 ID。
-        int command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, point.X, point.Y, _icon.hWnd, null).Value;
-        PostMessage(_icon.hWnd, 0, 0, 0);
-
-        switch (command)
+        try
         {
-            case 1:
-                _show();
-                break;
-            case 2:
-                _host.DispatcherQueue.TryEnqueue(() => _quit());
-                break;
+            _icon.ShowNotification("WindowPilot", message);
+        }
+        catch (InvalidOperationException)
+        {
+            // 资源管理器重启时通知可能无法投递，不能中断当前操作。
         }
     }
 
     public void Dispose()
     {
-        _retry.Stop();
         Hotkeys.Dispose();
-        Shell_NotifyIcon(NIM_DELETE, _icon);
-        _image.Dispose();
-        RemoveWindowSubclass(_icon.hWnd, _callback, 1);
-        _host.Close();
+        RemoveWindowSubclass(_hwnd, _callback, 1);
+        _icon.Dispose();
     }
 }
