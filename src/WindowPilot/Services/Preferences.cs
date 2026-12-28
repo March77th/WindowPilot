@@ -89,6 +89,19 @@ internal sealed partial class Preferences
         return saved;
     }
 
+    // 其他管理员可能在当前会话运行期间更改全局任务。
+    public void RefreshLogin()
+    {
+        try
+        {
+            AutoStart = LoginTask.Read();
+        }
+        catch (Exception ex) when (LoginTask.IsTaskError(ex))
+        {
+            LoginWarning = $"未能核对开机自启：{LoginTask.Describe(ex)}";
+        }
+    }
+
     public string? ChangeLogin(bool startup)
     {
         bool oldStartup = AutoStart;
@@ -105,6 +118,7 @@ internal sealed partial class Preferences
             catch (Exception ex) when (LoginTask.IsTaskError(ex))
             {
                 AutoStart = oldStartup;
+                RefreshLogin();
                 Save();
                 error = LoginTask.Describe(ex);
             }

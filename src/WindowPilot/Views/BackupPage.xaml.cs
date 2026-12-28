@@ -133,6 +133,7 @@ public sealed partial class BackupPage : Page
         var file = await picker.PickSaveFileAsync();
         if (file != null)
         {
+            _settings.RefreshLogin();
             await _settings.ExportFileAsync(file.Path);
             Report("已导出设置。");
         }
@@ -148,6 +149,7 @@ public sealed partial class BackupPage : Page
 
     private async Task<bool> Restore(string json)
     {
+        _settings.RefreshLogin();
         var next = _settings.Preview(json);
         var mode = new ComboBox
         {
@@ -165,7 +167,7 @@ public sealed partial class BackupPage : Page
         content.Children.Add(machine);
         content.Children.Add(new TextBlock
         {
-            Text = $"开机自启：{(next.AutoStart ? "开" : "关")}\n目标显示器：" +
+            Text = $"开机自启（所有管理员账户）：{(next.AutoStart ? "开" : "关")}\n目标显示器：" +
                 (next.Display switch { "original" => "窗口所在显示器", "primary" => "主显示器", "cursor" => "鼠标所在显示器", _ => next.Display }),
             TextWrapping = TextWrapping.Wrap
         });
@@ -310,6 +312,7 @@ public sealed partial class BackupPage : Page
         if (current == null || await AppDialog.Create(this, "覆盖云端备份？", "云端仅保留一份设置，原文件将被替换。", "覆盖").ShowAsync() == ContentDialogResult.Secondary)
         {
             Stage.Text = "正在上传并校验备份…";
+            _settings.RefreshLogin();
             await dav.TransferAsync(_settings.Export().ToJsonString(), current);
             Report("已上传设置。");
             Synced();

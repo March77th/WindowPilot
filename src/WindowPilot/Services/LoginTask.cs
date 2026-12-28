@@ -9,10 +9,12 @@ internal static class LoginTask
 {
     private static readonly string Sid = WindowsIdentity.GetCurrent().User!.Value;
 #if DEBUG
-    private static readonly string Name = $"WindowPilot.Debug-{Sid}";
+    private const string Name = "WindowPilot.Debug";
 #else
-    private static readonly string Name = $"WindowPilot-{Sid}";
+    private const string Name = "WindowPilot";
 #endif
+    private const string Administrators = "S-1-5-32-544";
+    private const int GroupLogon = 4; // TASK_LOGON_GROUP
     private static readonly string Exe = Environment.ProcessPath!;
 
     public static async Task StartReplacementAsync()
@@ -78,42 +80,49 @@ internal static class LoginTask
         if (task != null)
         {
             dynamic definition = task.Definition;
-            string? user = definition.Principal.UserId;
-            // 任务计划程序可能把 SID 读回为本地用户名。
-            if (definition.RegistrationInfo.Author != $"WindowPilot/{Sid}" || string.IsNullOrEmpty(user) ||
-                (user != Sid && new NTAccount(user).Translate(typeof(SecurityIdentifier)).Value != Sid) ||
+            if (definition.RegistrationInfo.Author != Name ||
                 definition.Actions.Count != 1 || definition.Actions[1].Type != 0 ||
                 !string.Equals(Path.GetFileName((string)definition.Actions[1].Path), Path.GetFileName(Exe), StringComparison.OrdinalIgnoreCase) ||
                 !string.IsNullOrEmpty((string)definition.Actions[1].Arguments))
             {
-                throw new InvalidOperationException("同名任务不属于当前用户的 WindowPilot，未更改该任务。");
+                throw new InvalidOperationException("同名任务不属于 WindowPilot，未更改该任务。");
             }
         }
         return task;
     }
 
-    public static (bool Enabled, bool Admin, bool CurrentPath) Read(bool includeDisabled = false)
+    private static bool IsEnabled(dynamic task)
     {
-        dynamic? task = Find(Connect().GetFolder(@"\"));
-        return task is not null && (includeDisabled || (bool)task.Enabled)
-            ? (true, (int)task.Definition.Principal.RunLevel == 1,
-                string.Equals((string)task.Definition.Actions[1].Path, Exe, StringComparison.OrdinalIgnoreCase))
-            : (false, false, false);
+        dynamic definition = task.Definition;
+        string? group = definition.Principal.GroupId;
+        // 任务计划程序可能将内置组 SID 读回为本地化组名。
+        return task.Enabled && definition.Principal.RunLevel == 1 &&
+            !string.IsNullOrEmpty(group) && (group == Administrators ||
+                new NTAccount(group).Translate(typeof(SecurityIdentifier)).Value == Administrators) &&
+            definition.Triggers.Count == 1 && definition.Triggers[1].Type == 9 &&
+            definition.Triggers[1].Enabled && string.IsNullOrEmpty((string)definition.Triggers[1].UserId) &&
+            string.Equals((string)definition.Actions[1].Path, Exe, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void Write(bool enable)
+    public static bool Read()
+    {
+        dynamic? task = Find(Connect().GetFolder(@"\"));
+        return task != null && IsEnabled(task);
+    }
+
+    public static void Change(bool enable)
     {
         dynamic service = Connect();
         dynamic root = service.GetFolder(@"\");
         dynamic? current = Find(root);
-        if (enable)
+        if (enable && (current == null || !IsEnabled(current)))
         {
             dynamic task = service.NewTask(0);
-            task.RegistrationInfo.Author = $"WindowPilot/{Sid}";
-            task.Principal.UserId = Sid;
-            task.Principal.LogonType = 3; // TASK_LOGON_INTERACTIVE_TOKEN
+            task.RegistrationInfo.Author = Name;
+            task.Principal.GroupId = Administrators;
+            task.Principal.LogonType = GroupLogon;
             task.Principal.RunLevel = 1; // TASK_RUNLEVEL_HIGHEST
-            task.Triggers.Create(9).UserId = Sid; // TASK_TRIGGER_LOGON
+            task.Triggers.Create(9); // 不限定用户，由管理员组决定登录时是否启动。
             dynamic action = task.Actions.Create(0);
             action.Path = Exe;
             action.WorkingDirectory = AppContext.BaseDirectory;
@@ -121,12 +130,16 @@ internal static class LoginTask
             task.Settings.StopIfGoingOnBatteries = false;
             task.Settings.ExecutionTimeLimit = "PT0S";
             task.Settings.MultipleInstances = 0; // 会话内的单实例由应用仲裁。
-            root.RegisterTaskDefinition(Name, task, current == null ? 2 : 4, Sid, null, 3);
+            root.RegisterTaskDefinition(Name, task, current == null ? 2 : 4, Administrators, null, GroupLogon);
         }
-        else if (current != null)
+        else if (!enable && current != null)
         {
             root.DeleteTask(Name, 0);
         }
+
+        dynamic? actual = Find(root);
+        if (enable ? actual == null || !IsEnabled(actual) : actual != null)
+            throw new InvalidOperationException("登录任务实际状态与请求不一致。");
     }
 
     public static bool IsTaskError(Exception ex) => ex is COMException or UnauthorizedAccessException or
@@ -143,16 +156,4 @@ internal static class LoginTask
         IOException => "无法访问文件，请检查路径、磁盘空间和写入权限。",
         _ => error.Message
     };
-
-    public static void Change(bool enabled)
-    {
-        var previous = Read(includeDisabled: !enabled);
-        if (enabled != previous.Enabled || (enabled && (!previous.Admin || !previous.CurrentPath)))
-        {
-            Write(enabled);
-            var actual = Read(includeDisabled: !enabled);
-            if (actual.Enabled != enabled || (enabled && (!actual.Admin || !actual.CurrentPath)))
-                throw new InvalidOperationException("登录任务实际状态与请求不一致。");
-        }
-    }
 }

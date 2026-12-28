@@ -30,7 +30,7 @@ Name: "zhcn"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"
-Name: "startup"; Description: "开机自启"
+Name: "startup"; Description: "开机自启（所有管理员账户）"
 
 [Files]
 Source: "{#SourceRoot}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
@@ -45,7 +45,7 @@ Name: "{group}\WindowPilot"; Filename: "{app}\WindowPilot.exe"; WorkingDir: "{ap
 Name: "{commondesktop}\WindowPilot"; Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Description: "立即启动 WindowPilot"; Parameters: "{code:LaunchArgs}"; Flags: postinstall nowait runascurrentuser; Check: AllowLaunch; BeforeInstall: BeforeLaunch
+Filename: "{app}\WindowPilot.exe"; WorkingDir: "{app}"; Description: "立即启动 WindowPilot"; Parameters: "{code:LaunchArgs}"; Flags: postinstall nowait runascurrentuser; BeforeInstall: BeforeLaunch
 
 [Code]
 const
@@ -73,9 +73,9 @@ begin
   Result := Owner.Properties_.Item('Sid').Value;
 end;
 
-function DesktopSid(var SameUser: Boolean): String;
+function DesktopSid(var Wmi: Variant): String;
 var
-  Locator, Wmi: Variant;
+  Locator: Variant;
   ShellPID: Cardinal;
 begin
   if GetWindowThreadProcessId(GetShellWindow, ShellPID) = 0 then
@@ -83,51 +83,36 @@ begin
   Locator := CreateOleObject('WbemScripting.SWbemLocator');
   Wmi := Locator.ConnectServer('.', 'root\cimv2');
   Result := ProcessSid(Wmi, ShellPID);
-  SameUser := Result = ProcessSid(Wmi, GetCurrentProcessId);
 end;
 
 var
-  CanLaunch, RegisterOnly: Boolean;
-
-function AllowLaunch: Boolean;
-begin
-  Result := CanLaunch;
-end;
+  LaunchStarted: Boolean;
 
 function LaunchArgs(Param: String): String;
 begin
   if WizardIsTaskSelected('startup') then Result := '--startup' else Result := '';
+  if WizardSilent then Result := Trim(Result + ' --silent');
 end;
 
 procedure BeforeLaunch;
 begin
-  RegisterOnly := False;
+  LaunchStarted := True;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
 begin
-  if CurStep = ssPostInstall then begin
-    try
-      DesktopSid(CanLaunch);
-      if not CanLaunch then
-        RaiseException('请使用当前登录账户的管理员权限启动 WindowPilot。');
-      RegisterOnly := WizardIsTaskSelected('startup');
-    except
-      Log(GetExceptionMessage);
-      if not WizardSilent then
-        MsgBox('安装已完成，已跳过启动和自启设置。' + GetExceptionMessage, mbError, MB_OK);
-    end;
-  end else if (CurStep = ssDone) and RegisterOnly then begin
+  if (CurStep = ssDone) and not LaunchStarted and WizardIsTaskSelected('startup') then begin
     // 原生 [Run] 未执行且选择了自启，只注册任务。
     if not Exec(ExpandConstant('{app}\WindowPilot.exe'), '--install-startup',
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-      MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
+      if WizardSilent then Log('开机自启设置失败。')
+      else MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
   end;
 end;
 
-procedure RemoveLoginTask(Sid: String);
+procedure RemoveLoginTask;
 var
   Scheduler, Folder, Tasks, Task, Definition: Variant;
   I: Integer;
@@ -138,10 +123,11 @@ begin
   Tasks := Folder.GetTasks(1);
   for I := 1 to Tasks.Count do begin
     Task := Tasks.Item(I);
-    if Task.Name = 'WindowPilot-' + Sid then begin
+    if Task.Name = 'WindowPilot' then begin
       Definition := Task.Definition;
-      if (Definition.RegistrationInfo.Author = 'WindowPilot/' + Sid) and
+      if (Definition.RegistrationInfo.Author = 'WindowPilot') and
          (Definition.Actions.Count = 1) and
+         (Definition.Actions.Item(1).Arguments = '') and
          (CompareText(Definition.Actions.Item(1).Path, ExpandConstant('{app}\WindowPilot.exe')) = 0) then
         Folder.DeleteTask(Task.Name, 0);
       Break;
@@ -179,11 +165,11 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Sid: String;
-  SameUser: Boolean;
+  Wmi: Variant;
 begin
   Result := '';
   try
-    Sid := DesktopSid(SameUser);
+    Sid := DesktopSid(Wmi);
   except
     // 无法识别桌面用户时，保留安装器原生的文件占用检查。
     Log(GetExceptionMessage);
@@ -211,11 +197,13 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Sid: String;
+  Wmi: Variant;
   SameUser: Boolean;
 begin
   if CurUninstallStep = usUninstall then begin
     try
-      Sid := DesktopSid(SameUser);
+      Sid := DesktopSid(Wmi);
+      SameUser := Sid = ProcessSid(Wmi, GetCurrentProcessId);
     except
       NotifyCleanup('无法确认用户身份，已保留用户数据。' + GetExceptionMessage);
       Exit;
@@ -225,9 +213,9 @@ begin
       Abort;
     end;
     try
-      RemoveLoginTask(Sid);
+      RemoveLoginTask;
     except
-      NotifyCleanup('无法删除当前用户的登录任务。' + GetExceptionMessage);
+      NotifyCleanup('无法删除全局登录任务。' + GetExceptionMessage);
     end;
     if SameUser then begin
       RemoveSettings;

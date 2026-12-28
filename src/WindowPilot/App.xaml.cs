@@ -44,7 +44,7 @@ public partial class App : Application
                 Exit();
                 return;
             }
-            else if (command is [_, "--startup"])
+            else if (command is [_, "--startup"] or [_, "--startup", "--silent"])
             {
                 try { await Task.Run(() => LoginTask.Change(true)); }
                 catch (Exception ex) when (LoginTask.IsTaskError(ex))
@@ -56,7 +56,7 @@ public partial class App : Application
         catch (Exception ex) when (LoginTask.IsTaskError(ex))
         {
             Environment.ExitCode = 1;
-            if (command.Length == 1) Shell.MessageBox(0, LoginTask.Describe(ex), "WindowPilot", 0x10);
+            if (command is [_] or [_, "--startup"]) Shell.MessageBox(0, LoginTask.Describe(ex), "WindowPilot", 0x10);
             Exit();
             return;
         }
@@ -83,17 +83,8 @@ public partial class App : Application
         else if (error != 183) // ERROR_ALREADY_EXISTS
         {
             _preferences = Preferences.Load();
-            _preferences.LoginWarning = startupError;
-            try
-            {
-                var task = LoginTask.Read();
-                _preferences.AutoStart = task.Enabled && task.CurrentPath;
-            }
-            catch (Exception ex) when (LoginTask.IsTaskError(ex))
-            {
-                _preferences.LoginWarning = $"未能核对开机自启：{LoginTask.Describe(ex)}";
-            }
-
+            _preferences.RefreshLogin();
+            _preferences.LoginWarning ??= startupError;
             StartResident();
             if ((restarting || startupError != null) && _settings == null) ShowSettings();
         }

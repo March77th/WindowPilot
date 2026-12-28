@@ -7,7 +7,7 @@
             <FontIcon Glyph="&#xE7E8;" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
                 <TextBlock Text="开机自启" TextWrapping="Wrap" />
-                <TextBlock Text="当前用户登录 Windows 时启动 WindowPilot" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                <TextBlock Text="所有管理员账户登录 Windows 时自动启动 WindowPilot" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
             <ToggleSwitch Grid.Column="2" x:Name="Startup" VerticalAlignment="Center" OnContent="开" OffContent="关" />
