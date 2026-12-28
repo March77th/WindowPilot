@@ -243,7 +243,7 @@ public partial class App : Application
 
     private void Quit()
     {
-        if (_preferences.BackupBusy || _resetting)
+        if (_resetting)
         {
             _tray!.Notify("请先完成或取消当前操作，再退出程序。");
             return;
