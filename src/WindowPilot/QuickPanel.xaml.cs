@@ -77,8 +77,8 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         if (PanelContent.IsLoaded) SizeToContent();
         else PanelContent.Loaded += OnLoaded;
         _host.Activate();
-        _fields.WidthBox.Focus(FocusState.Programmatic);
-        _fields.WidthBox.SelectAll();
+        // 复用面板时也将焦点从上次编辑的输入框移回容器。
+        PanelContent.Focus(FocusState.Programmatic);
     }
 
     private void OnLoaded(object sender, RoutedEventArgs args)

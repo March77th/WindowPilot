@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer x:Name="Root" Language="zh-CN" PreviewKeyDown="OnKey">
-        <StackPanel x:Name="PanelContent" Padding="20,16" Spacing="12">
+        <StackPanel x:Name="PanelContent" Padding="20,16" Spacing="12" IsTabStop="True" UseSystemFocusVisuals="False">
             <Grid ColumnDefinitions="*,Auto">
                 <ContentControl x:Name="Identity" VerticalContentAlignment="Center" />
                 <Button Grid.Column="1" ToolTipService.ToolTip="窗口信息">
