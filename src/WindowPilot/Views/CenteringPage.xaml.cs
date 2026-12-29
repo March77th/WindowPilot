@@ -1,5 +1,4 @@
 using System.Globalization;
-using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WindowPilot.Core;
@@ -23,6 +22,7 @@ public sealed partial class CenteringPage : Page
         {
             Options.Visibility = Mode.Visibility = Visibility.Collapsed;
             AddButton.Content = "添加规则";
+            Empty.Text = "暂无尺寸规则";
         }
         else
         {
@@ -99,55 +99,33 @@ public sealed partial class CenteringPage : Page
 
     private void RenderEntries()
     {
-        Entries.Children.Clear();
         Message.Visibility = Visibility.Collapsed;
-        if (_rules)
-        {
-            foreach (var rule in _settings.Rules)
-            {
-                AddRow(rule.Target, rule);
-            }
-        }
-        else
-        {
-            foreach (var app in _settings.ActiveList)
-            {
-                AddRow(app, null);
-            }
-        }
-        if (Entries.Children.Count == 0)
-        {
-            Entries.Children.Add(new TextBlock { Text = _rules ? "暂无尺寸规则" : "名单为空", Opacity = 0.7 });
-        }
+        Entries.ItemsSource = _rules
+            ? _settings.Rules.Select(rule => new WindowEntry(rule.Target, rule)).ToArray()
+            : _settings.ActiveList.Select(app => new WindowEntry(app)).ToArray();
+        Empty.Visibility = Entries.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void AddRow(WindowMatch app, SizeRule? rule)
+    private void OnSwitchLoaded(object sender, RoutedEventArgs args) => StateSwitch.AlignLeft(sender, args);
+
+    private void ToggleRule(object sender, RoutedEventArgs args)
     {
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        var edit = new Button { Content = "编辑" };
-        var delete = new Button { Content = "删除" };
-        string details = app.Note;
-        if (rule != null)
-        {
-            string size = rule.Maximize ? "最大化" : $"{rule.Width} × {rule.Height}";
-            details = string.IsNullOrEmpty(app.Note) ? size : $"{size} · {app.Note}";
-            var toggle = new ToggleSwitch { IsOn = rule.Enabled, OnContent = "开", OffContent = "关" };
-            toggle.Loaded += StateSwitch.AlignLeft;
-            toggle.Toggled += (_, _) =>
-            {
-                Edit(_settings.Rules, rules => rules[rules.FindIndex(r => ReferenceEquals(r, rule))] = rule with { Enabled = toggle.IsOn });
-            };
-            actions.Children.Add(toggle);
-        }
-        edit.Click += async (_, _) => await EditAsync(app, rule, null);
-        delete.Click += (_, _) =>
-        {
-            if (rule != null) Edit(_settings.Rules, rules => rules.RemoveAll(r => ReferenceEquals(r, rule)));
-            else Edit(_settings.ActiveList, list => list.RemoveAll(m => ReferenceEquals(m, app)));
-        };
-        actions.Children.Add(edit);
-        actions.Children.Add(delete);
-        Entries.Children.Add(new SettingsCard { Header = WindowPicker.Identity(app, details), Content = actions });
+        var toggle = (ToggleSwitch)sender;
+        if (toggle.DataContext is WindowEntry { Rule: SizeRule rule } && toggle.IsOn != rule.Enabled)
+            Edit(_settings.Rules, rules => rules[rules.FindIndex(r => ReferenceEquals(r, rule))] = rule with { Enabled = toggle.IsOn });
+    }
+
+    private async void EditEntry(object sender, RoutedEventArgs args)
+    {
+        var entry = (WindowEntry)((Button)sender).DataContext;
+        await EditAsync(entry.App, entry.Rule, null);
+    }
+
+    private void DeleteEntry(object sender, RoutedEventArgs args)
+    {
+        var entry = (WindowEntry)((Button)sender).DataContext;
+        if (entry.Rule != null) Edit(_settings.Rules, rules => rules.RemoveAll(r => ReferenceEquals(r, entry.Rule)));
+        else Edit(_settings.ActiveList, list => list.RemoveAll(m => ReferenceEquals(m, entry.App)));
     }
 
     private bool ContainsTarget(WindowMatch app) => _rules
@@ -262,6 +240,25 @@ public sealed partial class CenteringPage : Page
                     else list[list.FindIndex(m => ReferenceEquals(m, app))] = updated;
                 });
             }
+        }
+    }
+}
+
+internal sealed record WindowEntry(WindowMatch App, SizeRule? Rule = null)
+{
+    public bool HasRule => Rule != null;
+    public bool Enabled => Rule?.Enabled == true;
+    public FrameworkElement Header
+    {
+        get
+        {
+            string details = App.Note;
+            if (Rule != null)
+            {
+                string size = Rule.Maximize ? "最大化" : $"{Rule.Width} × {Rule.Height}";
+                details = string.IsNullOrEmpty(App.Note) ? size : $"{size} · {App.Note}";
+            }
+            return WindowPicker.Identity(App, details);
         }
     }
 }

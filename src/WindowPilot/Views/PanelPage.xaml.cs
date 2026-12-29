@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WindowPilot.Services;
@@ -6,6 +7,7 @@ namespace WindowPilot.Views;
 
 public sealed partial class PanelPage : Page
 {
+    private readonly ObservableCollection<Preset> _presets;
     private readonly Preferences _settings;
     private readonly Action _updateWarning;
 
@@ -21,52 +23,37 @@ public sealed partial class PanelPage : Page
             Center.IsOn = settings.Change(settings.CenterAfterResize, Center.IsOn, value => settings.CenterAfterResize = value);
             updateWarning();
         };
-        Render();
+        _presets = new(settings.Presets);
+        Sizes.ItemsSource = _presets;
     }
 
-    private void Render()
+    private void SavePresets()
     {
-        Sizes.Items.Clear();
-        foreach (var preset in _settings.Presets)
-        {
-            var row = new Grid { ColumnSpacing = 12, Tag = preset, Padding = new Thickness(0, 8, 0, 8) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var label = new TextBlock { Text = preset.ToString(), VerticalAlignment = VerticalAlignment.Center };
-            var edit = new Button { Content = "编辑" };
-            var delete = new Button { Content = "删除" };
-            edit.Click += async (_, _) => await EditAsync(preset);
-            delete.Click += (_, _) => Edit(items => items.RemoveAll(item => ReferenceEquals(item, preset)));
-            Grid.SetColumn(label, 1);
-            Grid.SetColumn(edit, 2);
-            Grid.SetColumn(delete, 3);
-            row.Children.Add(new FontIcon { Glyph = "\uE700", FontSize = 14, Opacity = 0.65 });
-            row.Children.Add(label);
-            row.Children.Add(edit);
-            row.Children.Add(delete);
-            Sizes.Items.Add(row);
-        }
-    }
-
-    private void Reordered(ListViewBase sender, DragItemsCompletedEventArgs args)
-    {
-        var order = Sizes.Items.Cast<Grid>().Select(row => (Preset)row.Tag).ToList();
-        bool saved = _settings.EditList(_settings.Presets, items =>
+        // 拖动先改变界面顺序，保存失败时再从配置恢复。
+        if (!_settings.EditList(_settings.Presets, items =>
         {
             items.Clear();
-            items.AddRange(order);
-        });
+            items.AddRange(_presets);
+        }))
+        {
+            _presets.Clear();
+            foreach (var item in _settings.Presets) _presets.Add(item);
+        }
         _updateWarning();
-        if (!saved) Render();
     }
 
-    private void Edit(Action<List<Preset>> edit)
+    private void Reordered(ListViewBase sender, DragItemsCompletedEventArgs args) => SavePresets();
+
+    private async void EditPreset(object sender, RoutedEventArgs args) =>
+        await EditAsync((Preset)((Button)sender).DataContext);
+
+    // 覆盖导入允许同尺寸的独立条目。
+    private int IndexOf(Preset preset) => _settings.Presets.FindIndex(item => ReferenceEquals(item, preset));
+
+    private void DeletePreset(object sender, RoutedEventArgs args)
     {
-        _settings.EditList(_settings.Presets, edit);
-        _updateWarning();
-        Render();
+        _presets.RemoveAt(IndexOf((Preset)((Button)sender).DataContext));
+        SavePresets();
     }
 
     private async void Add(object sender, RoutedEventArgs args) => await EditAsync(null);
@@ -121,11 +108,9 @@ public sealed partial class PanelPage : Page
         if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
         {
             var value = new Preset(fields.PixelWidth, fields.PixelHeight);
-            Edit(items =>
-            {
-                if (original == null) items.Add(value);
-                else items[items.FindIndex(item => ReferenceEquals(item, original))] = value;
-            });
+            if (original == null) _presets.Add(value);
+            else _presets[IndexOf(original)] = value;
+            SavePresets();
         }
     }
 }

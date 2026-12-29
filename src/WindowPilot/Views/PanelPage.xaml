@@ -2,6 +2,7 @@
     x:Class="WindowPilot.Views.PanelPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:services="using:WindowPilot.Services"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel Spacing="8">
         <controls:SettingsCard Header="调整后居中"
@@ -16,6 +17,17 @@
             <Button Grid.Column="1" Content="添加尺寸" Click="Add" Style="{StaticResource AccentButtonStyle}" />
         </Grid>
         <ListView x:Name="Sizes" SelectionMode="None" CanReorderItems="True" CanDragItems="True"
-                  AllowDrop="True" DragItemsCompleted="Reordered" />
+                  AllowDrop="True" DragItemsCompleted="Reordered">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="services:Preset">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" Padding="0,8">
+                        <FontIcon Glyph="&#xE700;" FontSize="14" Opacity="0.65" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind ToString()}" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Content="编辑" Click="EditPreset" />
+                        <Button Grid.Column="3" Content="删除" Click="DeletePreset" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
     </StackPanel>
 </Page>
