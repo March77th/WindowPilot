@@ -152,7 +152,7 @@ internal sealed partial class Preferences
                 var data = JsonNode.Parse(json, documentOptions: new() { AllowDuplicateProperties = false })
                     as JsonObject ?? throw new JsonException();
                 int version = data["schemaVersion"]?.GetValue<int>() ?? throw new JsonException();
-                if (version < 2)
+                if (version < SchemaVersion)
                 {
                     settings.FirstLaunch = true;
                 }

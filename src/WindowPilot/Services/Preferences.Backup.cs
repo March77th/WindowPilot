@@ -33,7 +33,7 @@ internal sealed partial class Preferences
     public Preferences Preview(string json)
     {
         var data = JsonNode.Parse(json) as JsonObject ?? throw new JsonException();
-        if (data["schemaVersion"]?.GetValue<int>() is not (2 or SchemaVersion)) throw new JsonException();
+        if (data["schemaVersion"]?.GetValue<int>() != SchemaVersion) throw new JsonException();
 
         var candidate = new Preferences();
         candidate.Parse(data, this);
