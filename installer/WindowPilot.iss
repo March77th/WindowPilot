@@ -30,7 +30,7 @@ Name: "zhcn"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"
-Name: "startup"; Description: "开机自启（所有管理员账户）"
+Name: "startup"; Description: "开机自启"
 
 [Files]
 Source: "{#SourceRoot}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
