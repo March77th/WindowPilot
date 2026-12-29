@@ -1,4 +1,4 @@
-#define SourceRoot "..\artifacts\P10-clean"
+#define SourceRoot "..\artifacts\publish"
 #define ProductVersion GetStringFileInfo(SourceRoot + "\WindowPilot.exe", "ProductVersion")
 [Setup]
 AppId=WindowPilot
