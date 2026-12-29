@@ -225,7 +225,9 @@ public sealed partial class QuickPanel : UserControl, IDisposable
             _pending = pending;
             var app = _target.Match;
             var rules = _settings.Rules;
-            SizeRule? FindRule() => rules.FirstOrDefault(r => r.Target.Matches(app.Process, app.ClassName));
+            // 优先更新自动布局使用的规则，仅有禁用规则时保留其状态。
+            SizeRule? FindRule() => _settings.EnabledRule(app.Process, app.ClassName)
+                ?? rules.FirstOrDefault(r => r.Target.Matches(app.Process, app.ClassName));
             var existing = saveRule ? FindRule() : null;
             bool confirmed = true;
             if (existing != null)
@@ -249,7 +251,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
                     {
                         ShowHint("未能调整到指定尺寸，请检查窗口限制或应用权限。");
                     }
-                    else if (saveRule && (rules != _settings.Rules || existing != FindRule()))
+                    else if (saveRule && (rules != _settings.Rules || !ReferenceEquals(existing, FindRule())))
                     {
                         ShowHint("尺寸已应用，但规则已更改，请重新保存。");
                     }
@@ -273,7 +275,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         return _settings.EditList(_settings.Rules, items =>
         {
             if (existing == null) items.Add(rule);
-            else items[items.IndexOf(existing)] = rule;
+            else items[items.FindIndex(item => ReferenceEquals(item, existing))] = rule;
         });
     }
 

@@ -52,6 +52,9 @@ internal sealed partial class Preferences
     public List<WindowMatch> Blacklist { get; private set; } = [new("ShellExperienceHost.exe", "Windows.UI.Core.CoreWindow", "Windows 通知中心")];
     public List<WindowMatch> Whitelist { get; private set; } = [];
     public List<SizeRule> Rules { get; private set; } = [];
+    public SizeRule? EnabledRule(string process, string className) =>
+        Rules.FirstOrDefault(r => r.Enabled && r.Target.Matches(process, className));
+
     public List<WindowMatch> ActiveList => Centering.UseWhitelist ? Whitelist : Blacklist;
     public bool AutoStart { get; set; }
     public string? LoginWarning { get; set; }

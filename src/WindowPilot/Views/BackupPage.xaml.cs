@@ -282,8 +282,9 @@ public sealed partial class BackupPage : Page
 
     private void Synced()
     {
-        _settings.Connection = _settings.Connection! with { LastSync = DateTimeOffset.Now };
-        if (!_settings.Save()) Status.Show(_settings.Error!, InfoBarSeverity.Warning);
+        var previous = _settings.Connection!;
+        _settings.Change(previous, previous with { LastSync = DateTimeOffset.Now }, value => _settings.Connection = value);
+        if (_settings.Error is string error) Status.Show(error, InfoBarSeverity.Warning);
     }
 
     private async void Upload(object sender, RoutedEventArgs args) => await Transfer("正在检查云端备份…", async dav =>

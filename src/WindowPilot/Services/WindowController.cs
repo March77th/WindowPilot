@@ -94,7 +94,7 @@ internal sealed class WindowController(Preferences settings)
     {
         string exe = Path.GetFileName(path);
         string className = WindowCatalog.ClassName(hwnd);
-        var rule = settings.Rules.FirstOrDefault(r => r.Enabled && r.Target.Matches(exe, className));
+        var rule = settings.EnabledRule(exe, className);
         return (rule, settings.ActiveList.Any(entry => entry.Matches(exe, className)));
     }
 

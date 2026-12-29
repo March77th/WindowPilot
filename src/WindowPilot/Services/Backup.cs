@@ -94,9 +94,18 @@ internal sealed partial class Preferences
             string message = Error!;
             if (changeLogin)
             {
-                LoginTask.Change(previous.AutoStart);
-                AutoStart = previous.AutoStart;
-                Save();
+                try
+                {
+                    LoginTask.Change(previous.AutoStart);
+                    AutoStart = previous.AutoStart;
+                }
+                catch (Exception ex) when (LoginTask.IsTaskError(ex))
+                {
+                    RefreshLogin();
+                    message += $" 开机自启未能恢复：{LoginTask.Describe(ex)}";
+                    message += LoginWarning ?? (AutoStart ? " 当前已开启。" : " 当前已关闭。");
+                }
+                if (!Save()) message += " 开机自启状态未能写回配置。";
             }
             throw new IOException(message);
         }
