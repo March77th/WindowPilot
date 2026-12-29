@@ -28,6 +28,14 @@ internal sealed class Hotkeys(HWND hwnd, Preferences settings) : IDisposable
         }
     }
 
+    public void Assign(int index, int chord)
+    {
+        // 手动改绑时把组合键转给当前动作，两项一起保存。
+        var next = Array.ConvertAll(Current, key => key == chord ? 0 : key);
+        next[index] = chord;
+        Apply(next);
+    }
+
     public bool Apply(int[] requested)
     {
         var previous = settings.Bindings;

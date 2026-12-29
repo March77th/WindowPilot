@@ -81,9 +81,7 @@ public sealed partial class HotkeysPage : Page
 
     private void Assign(int chord)
     {
-        var next = (int[])_hotkeys.Current.Clone();
-        next[_recording] = chord;
-        _hotkeys.Apply(next);
+        _hotkeys.Assign(_recording, chord);
         _updateWarning();
         EndRecording();
     }
