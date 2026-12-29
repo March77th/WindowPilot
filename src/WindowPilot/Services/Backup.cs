@@ -33,37 +33,11 @@ internal sealed partial class Preferences
 
     public Preferences Preview(string json)
     {
-        var source = JsonNode.Parse(json) as JsonObject ?? throw new JsonException();
-        var data = Export();
-        bool found = false;
-        if (source["schemaVersion"]?.GetValue<int>() != SchemaVersion) throw new JsonException();
-        foreach (var (key, value) in source)
-        {
-            if (key != "schemaVersion" && data.ContainsKey(key))
-            {
-                if (value == null) throw new JsonException();
-                if (data[key] is JsonObject group)
-                {
-                    foreach (var (name, field) in value.AsObject())
-                    {
-                        if (group.ContainsKey(name))
-                        {
-                            group[name] = field?.DeepClone() ?? throw new JsonException();
-                            found = true;
-                        }
-                    }
-                }
-                else
-                {
-                    data[key] = value.DeepClone();
-                    found = true;
-                }
-            }
-        }
-        if (!found) throw new JsonException();
+        var data = JsonNode.Parse(json) as JsonObject ?? throw new JsonException();
+        if (data["schemaVersion"]?.GetValue<int>() != SchemaVersion) throw new JsonException();
 
         var candidate = new Preferences();
-        candidate.Parse(data);
+        candidate.Parse(data, this);
         foreach (var item in candidate.Blacklist.Concat(candidate.Whitelist).Concat(candidate.Rules.Select(r => r.Target)))
         {
             if (string.IsNullOrWhiteSpace(item.Process) || string.IsNullOrWhiteSpace(item.ClassName) ||

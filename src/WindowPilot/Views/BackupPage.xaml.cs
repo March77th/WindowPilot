@@ -41,8 +41,7 @@ public sealed partial class BackupPage : Page
             Transfers.Visibility = Visibility.Visible;
             string summary = $"{endpoint.Address}\n上次同步　{endpoint.LastSync?.ToLocalTime().ToString("g") ?? "尚未同步"}\n云端备份时间　";
             Cloud.Description = summary + "正在查询…";
-            using var query = new CancellationTokenSource();
-            _timeQuery = query;
+            using var query = _timeQuery = new CancellationTokenSource();
             string time;
             try
             {
@@ -54,11 +53,8 @@ public sealed partial class BackupPage : Page
                 time = "暂时无法获取";
             }
             // 页面切换或连接变化后，旧结果不再更新界面。
-            if (_timeQuery == query)
-            {
-                _timeQuery = null;
-                if (!query.IsCancellationRequested) Cloud.Description = summary + time;
-            }
+            if (_timeQuery == query) _timeQuery = null;
+            if (!query.IsCancellationRequested) Cloud.Description = summary + time;
         }
         else
         {
@@ -110,6 +106,10 @@ public sealed partial class BackupPage : Page
             {
                 await operation();
             }
+            catch (OperationCanceledException) when (_transfer?.IsCancellationRequested == true)
+            {
+                Status.Show("已取消操作。", InfoBarSeverity.Informational);
+            }
             catch (Exception ex) when (Expected(ex))
             {
                 Status.Show(Describe(ex), InfoBarSeverity.Error);
@@ -117,6 +117,13 @@ public sealed partial class BackupPage : Page
             finally
             {
                 SetBusy(false);
+                if (_transfer != null)
+                {
+                    _transfer.Dispose();
+                    _transfer = null;
+                    Progress.Visibility = Visibility.Collapsed;
+                    ShowConnection();
+                }
             }
         }
     }
@@ -222,30 +229,28 @@ public sealed partial class BackupPage : Page
         address.TextChanged += (_, _) => Invalidate();
         user.TextChanged += (_, _) => Invalidate();
         password.PasswordChanged += (_, _) => Invalidate();
-        CancellationTokenSource? testing = null;
-        dialog.Closing += (_, _) => testing?.Cancel();
+        using var testing = new CancellationTokenSource();
+        dialog.Closing += (_, _) => testing.Cancel();
         test.Click += async (_, _) =>
         {
             dialog.IsSecondaryButtonEnabled = false;
             test.IsEnabled = address.IsEnabled = user.IsEnabled = password.IsEnabled = false;
-            using var cancellation = new CancellationTokenSource();
-            testing = cancellation;
+            var token = testing.Token;
             result.Text = "正在测试连接…";
             try
             {
-                var dav = new DavBackup(new(address.Text.Trim(), user.Text), password.Password, cancellation.Token);
+                var dav = new DavBackup(new(address.Text.Trim(), user.Text), password.Password, token);
                 await dav.TestAsync();
-                cancellation.Token.ThrowIfCancellationRequested();
+                token.ThrowIfCancellationRequested();
                 result.Text = "连接成功";
                 dialog.IsSecondaryButtonEnabled = true;
             }
             catch (Exception ex) when (Expected(ex))
             {
-                if (!cancellation.IsCancellationRequested) result.Text = Describe(ex, testing: true);
+                if (!token.IsCancellationRequested) result.Text = Describe(ex, testing: true);
             }
             finally
             {
-                testing = null;
                 test.IsEnabled = address.IsEnabled = user.IsEnabled = password.IsEnabled = true;
             }
         };
@@ -263,29 +268,16 @@ public sealed partial class BackupPage : Page
         _transfer?.Cancel();
     }
 
-    private Task Transfer(string stage, Func<DavBackup, Task> operation) => RunAsync(async () =>
+    private Task Transfer(string stage, Func<DavBackup, Task> operation) => RunAsync(() =>
     {
-        using var cancellation = new CancellationTokenSource();
-        _transfer = cancellation;
+        _timeQuery?.Cancel();
+        _transfer = new CancellationTokenSource();
         Stage.Text = stage;
         Progress.Visibility = Visibility.Visible;
         CancelTransfer.IsEnabled = true;
-        try
-        {
-            var endpoint = _settings.Connection!;
-            var password = CredentialStore.Read(endpoint) ?? throw new InvalidOperationException("请重新验证连接。");
-            await operation(new DavBackup(endpoint, password, cancellation.Token));
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        {
-            Status.Show("已取消操作。", InfoBarSeverity.Informational);
-        }
-        finally
-        {
-            _transfer = null;
-            Progress.Visibility = Visibility.Collapsed;
-            ShowConnection();
-        }
+        var endpoint = _settings.Connection!;
+        var password = CredentialStore.Read(endpoint) ?? throw new InvalidOperationException("请重新验证连接。");
+        return operation(new DavBackup(endpoint, password, _transfer.Token));
     });
 
     private void Synced()

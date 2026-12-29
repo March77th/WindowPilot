@@ -181,39 +181,61 @@ internal sealed partial class Preferences
         return settings;
     }
 
-    private void Parse(JsonObject data)
+    private void Parse(JsonObject data, Preferences? local = null)
     {
-        var keys = data["hotkeys"]?.Deserialize<int[]>(Json) ?? Hotkeys.Defaults;
-        if (keys.Length != 2 || keys.Any(key => key != 0 && (key < 256 || key > 4095 || (key & 255) == 0)))
+        // 导入仅覆盖明确提供的字段。显式空列表有效，null 和无可用字段的备份无效。
+        bool found = false;
+        T Read<T>(JsonObject? group, string key, T fallback)
         {
-            throw new JsonException();
+            if (group != null && group.TryGetPropertyValue(key, out var value))
+            {
+                if (value == null && local == null) return fallback;
+                found = true;
+                return (value ?? throw new JsonException()).Deserialize<T>(Json) ?? throw new JsonException();
+            }
+            return fallback;
         }
 
-        Bounds = data["ui"]?["bounds"]?.Deserialize<WindowBounds>(Json);
-        if (Bounds is { WidthDip: <= 0 } or { HeightDip: <= 0 })
+        JsonObject? Group(string key)
         {
-            throw new JsonException();
+            if (local != null && data.ContainsKey(key) && data[key] == null) throw new JsonException();
+            return data[key]?.AsObject();
         }
-        Page = data["ui"]?["page"]?.GetValue<string>() ?? "General";
-        Centering = data["centering"]?.Deserialize<CenteringOptions>(Json) ?? Centering;
-        Blacklist = data["blacklist"]?.Deserialize<List<WindowMatch>>(Json) ?? Blacklist;
-        Whitelist = data["whitelist"]?.Deserialize<List<WindowMatch>>(Json) ?? Whitelist;
-        Rules = data["rules"]?.Deserialize<List<SizeRule>>(Json) ?? Rules;
-        AutoStart = data["machine"]?["autoStart"]?.GetValue<bool>() ?? false;
-        Display = data["machine"]?["display"]?.GetValue<string>() ?? Display;
+
+        if (local == null)
+        {
+            Bounds = data["ui"]?["bounds"]?.Deserialize<WindowBounds>(Json);
+            if (Bounds is { WidthDip: <= 0 } or { HeightDip: <= 0 }) throw new JsonException();
+            Page = data["ui"]?["page"]?.GetValue<string>() ?? "General";
+            Centering = data["centering"]?.Deserialize<CenteringOptions>(Json) ?? Centering;
+        }
+        else
+        {
+            var options = Group("centering");
+            Centering.Enabled = Read(options, "enabled", local.Centering.Enabled);
+            Centering.FilterSmall = Read(options, "filterSmall", local.Centering.FilterSmall);
+            Centering.Threshold = Read(options, "threshold", local.Centering.Threshold);
+            Centering.UseWhitelist = Read(options, "useWhitelist", local.Centering.UseWhitelist);
+        }
+
+        var current = local ?? this;
+        var machine = Group("machine");
+        Blacklist = Read(data, "blacklist", current.Blacklist);
+        Whitelist = Read(data, "whitelist", current.Whitelist);
+        Rules = Read(data, "rules", current.Rules);
+        Presets = Read(data, "presets", current.Presets);
+        Bindings = Read(data, "hotkeys", current.Bindings);
+        AutoStart = Read(machine, "autoStart", current.AutoStart);
+        Display = Read(machine, "display", current.Display);
+        CenterAfterResize = Read(Group("panel"), "centerAfterResize", current.CenterAfterResize);
+
+        if (local != null && !found) throw new JsonException();
+        if (Bindings.Length != 2 || Bindings.Any(key => key != 0 && (key < 256 || key > 4095 || (key & 255) == 0)))
+            throw new JsonException();
         if (Centering.Threshold is < 0 or > 100 || Blacklist.Concat(Whitelist).Any(x => x == null)
-            || Rules.Any(r => r?.Target == null || (!r.Maximize && (r.Width <= 0 || r.Height <= 0))))
-        {
+            || Rules.Any(r => r?.Target == null || (!r.Maximize && (r.Width <= 0 || r.Height <= 0)))
+            || Presets.Any(p => p == null || p.Width <= 0 || p.Height <= 0))
             throw new JsonException();
-        }
-        var presets = data["presets"]?.Deserialize<List<Preset>>(Json) ?? Presets;
-        if (presets.Any(p => p == null || p.Width <= 0 || p.Height <= 0))
-        {
-            throw new JsonException();
-        }
-        CenterAfterResize = data["panel"]?["centerAfterResize"]?.GetValue<bool>() ?? true;
-        Presets = presets;
-        Bindings = keys;
     }
 
     public DavConnection? Connection { get; set; }
