@@ -64,7 +64,7 @@ public sealed partial class PanelPage : Page
         var ratios = new (int X, int Y)[] { (1, 1), (4, 3), (3, 2), (16, 9) };
         var ratio = new Segmented
         {
-            ItemsSource = ratios.Select(r => $"{r.X}:{r.Y}").ToArray(), SelectedIndex = 0, IsEnabled = false
+            ItemsSource = ratios.Select(r => $"{r.X}:{r.Y}").ToArray(), SelectedIndex = 2, IsEnabled = false
         };
         var locked = new CheckBox { Content = "锁定比例" };
         bool updating = false;
