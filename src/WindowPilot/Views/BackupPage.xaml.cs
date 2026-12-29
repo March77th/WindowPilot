@@ -216,7 +216,7 @@ public sealed partial class BackupPage : Page
         var password = new PasswordBox { Header = "密码" };
         var test = new Button { Content = "测试连接" };
         var result = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 420 };
-        var content = new StackPanel { Spacing = 10, Children = { address, user, password, test, result } };
+        var content = new StackPanel { Spacing = 12, Children = { address, user, password, test, result } };
         var dialog = AppDialog.Create(this, "WebDAV 连接", content, "保存");
         AppDialog.SetFixedSize(dialog, 400, 480);
         dialog.IsSecondaryButtonEnabled = false;

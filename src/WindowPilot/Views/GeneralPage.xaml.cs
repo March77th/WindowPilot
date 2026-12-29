@@ -8,7 +8,6 @@ public sealed partial class GeneralPage : Page
     internal GeneralPage(Preferences settings, Action refresh)
     {
         InitializeComponent();
-        Startup.Loaded += StateSwitch.AlignLeft;
         Startup.IsOn = settings.AutoStart;
         Startup.Toggled += (_, _) =>
         {

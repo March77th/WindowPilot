@@ -4,7 +4,7 @@
     xmlns:views="using:WindowPilot.Views"
     xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Spacing="8">
+    <StackPanel Spacing="12">
         <controls:SettingsCard Header="本地备份"
                                Description="将设置导出为 JSON 文件，或从文件恢复">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -26,7 +26,7 @@
                 </controls:SettingsCard>
             </controls:SettingsExpander.Items>
         </controls:SettingsExpander>
-        <StackPanel x:Name="Progress" Orientation="Horizontal" Spacing="10" Visibility="Collapsed">
+        <StackPanel x:Name="Progress" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
             <ProgressRing Width="20" Height="20" IsActive="True" />
             <TextBlock x:Name="Stage" VerticalAlignment="Center" />
             <Button x:Name="CancelTransfer" Content="取消" Click="Cancel" />

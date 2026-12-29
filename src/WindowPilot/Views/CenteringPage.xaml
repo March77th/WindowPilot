@@ -4,25 +4,25 @@
     xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:views="using:WindowPilot.Views"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Spacing="8">
-        <StackPanel x:Name="Options" Spacing="6">
+    <StackPanel Spacing="12">
+        <StackPanel x:Name="Options" Spacing="12">
             <controls:SettingsCard Header="自动居中"
                                    Description="新窗口打开时在目标显示器的工作区居中">
-                <ToggleSwitch x:Name="EnabledSwitch" OnContent="开" OffContent="关" />
+                <ToggleSwitch Style="{StaticResource SwitchOnly}" x:Name="EnabledSwitch" />
             </controls:SettingsCard>
             <controls:SettingsCard Header="目标显示器">
                 <ComboBox x:Name="Displays" MinWidth="172" />
             </controls:SettingsCard>
             <controls:SettingsCard Header="小窗口过滤"
                                    Description="面积低于整屏指定百分比时跳过居中，仅黑名单模式生效。">
-                <StackPanel Orientation="Horizontal" Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="12">
                     <NumberBox x:Name="Threshold" Minimum="0" Maximum="100" Width="100" SpinButtonPlacementMode="Compact" />
-                    <TextBlock Text="%" VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <ToggleSwitch x:Name="Filter" OnContent="开" OffContent="关" />
+                    <TextBlock Text="%" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ToggleSwitch Style="{StaticResource SwitchOnly}" x:Name="Filter" />
                 </StackPanel>
             </controls:SettingsCard>
         </StackPanel>
-        <Grid ColumnDefinitions="*,Auto" Margin="0,12,0,4">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <ComboBox x:Name="Mode" MinWidth="130" VerticalAlignment="Center">
                 <ComboBoxItem Content="黑名单" />
                 <ComboBoxItem Content="白名单" />
@@ -35,7 +35,7 @@
             <ItemsControl x:Name="Entries">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <StackPanel Spacing="6" />
+                        <StackPanel Spacing="12" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
@@ -43,8 +43,11 @@
                         <Grid>
                             <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                       Padding="0" IsExpanded="{x:Bind Expanded, Mode=TwoWay}">
+                                <Expander.Resources>
+                                    <Thickness x:Key="ExpanderChevronMargin">16,0,8,0</Thickness>
+                                </Expander.Resources>
                                 <Expander.Header>
-                                    <Grid ColumnDefinitions="*,Auto" Margin="28,0,0,0">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="24,0,0,0">
                                         <ContentControl Content="{x:Bind Header}" HorizontalContentAlignment="Stretch" />
                                         <TextBlock Grid.Column="1" Text="{x:Bind CountLabel}" VerticalAlignment="Center"
                                                    Opacity="0.7" Style="{StaticResource CaptionTextBlockStyle}" />
@@ -53,8 +56,8 @@
                                 <ItemsControl ItemsSource="{x:Bind Rows}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="views:WindowEntry">
-                                            <Grid ColumnDefinitions="32,*,Auto" Padding="38,9,14,9" ColumnSpacing="8">
-                                                <Border Background="Transparent" Visibility="{x:Bind Movable}"
+                                            <Grid ColumnDefinitions="28,*,Auto" Padding="48,8,16,8" ColumnSpacing="8">
+                                                <Border Background="Transparent"
                                                         ToolTipService.ToolTip="拖动调整组内顺序"
                                                         PointerPressed="StartDrag" PointerMoved="MoveDrag"
                                                         PointerReleased="EndDrag" PointerCaptureLost="CancelDrag">
@@ -66,18 +69,20 @@
                                                     <TextBlock Text="{x:Bind Details}" ToolTipService.ToolTip="{x:Bind Details}" TextTrimming="CharacterEllipsis"
                                                                Visibility="{x:Bind HasDetails}" Opacity="0.75" Style="{StaticResource CaptionTextBlockStyle}" />
                                                 </StackPanel>
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-                                                    <ToggleSwitch Visibility="{x:Bind HasRule}" IsOn="{x:Bind Enabled}"
-                                                                  OnContent="开" OffContent="关" Loaded="OnSwitchLoaded" Toggled="ToggleRule" />
-                                                    <Button Content="编辑" Click="EditEntry" />
-                                                    <Button Content="删除" Click="DeleteEntry" />
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16">
+                                                    <ToggleSwitch Style="{StaticResource SwitchOnly}" Visibility="{x:Bind HasRule}" IsOn="{x:Bind Enabled}"
+                                                                  Toggled="ToggleRule" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <Button Content="编辑" Click="EditEntry" />
+                                                        <Button Content="删除" Click="DeleteEntry" />
+                                                    </StackPanel>
                                                 </StackPanel>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </Expander>
-                            <Border Visibility="{x:Bind Movable}" Width="40" Height="48" HorizontalAlignment="Left" VerticalAlignment="Top"
+                            <Border Width="40" Height="48" HorizontalAlignment="Left" VerticalAlignment="Top"
                                     Background="Transparent" ToolTipService.ToolTip="拖动调整应用顺序"
                                     PointerPressed="StartDrag" PointerMoved="MoveDrag"
                                     PointerReleased="EndDrag" PointerCaptureLost="CancelDrag">

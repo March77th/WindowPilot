@@ -42,8 +42,6 @@ public sealed partial class CenteringPage : Page
     private void ConfigureCentering()
     {
         var options = _settings.Centering;
-        EnabledSwitch.Loaded += StateSwitch.AlignLeft;
-        Filter.Loaded += StateSwitch.AlignLeft;
         EnabledSwitch.IsOn = options.Enabled;
         Filter.IsOn = options.FilterSmall;
         Threshold.Value = options.Threshold;
@@ -115,10 +113,8 @@ public sealed partial class CenteringPage : Page
             var item = new WindowGroup(group.Key, [.. group]);
             if (previous.TryGetValue(group.Key, out var old))
                 item.Expanded = old.Expanded || item.Rows.Count > old.Rows.Count;
-            foreach (var row in item.Rows) row.Movable = item.Multiple;
             _groups.Add(item);
         }
-        foreach (var group in _groups) group.Movable = _groups.Count > 1;
         Entries.ItemsSource = _groups;
         Empty.Visibility = _groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -155,7 +151,7 @@ public sealed partial class CenteringPage : Page
                 line += row.ActualHeight;
             }
             _to = index > _from ? index - 1 : index;
-            Insertion.Margin = new Thickness(list == Entries ? 0 : 38, line - 1, 0, 0);
+            Insertion.Margin = new Thickness(list == Entries ? 0 : 48, line - 1, 0, 0);
             Insertion.Visibility = _from == _to ? Visibility.Collapsed : Visibility.Visible;
         }
     }
@@ -190,8 +186,6 @@ public sealed partial class CenteringPage : Page
         items.RemoveAt(_from);
         items.Insert(_to, item);
     }
-
-    private void OnSwitchLoaded(object sender, RoutedEventArgs args) => StateSwitch.AlignLeft(sender, args);
 
     private void ToggleRule(object sender, RoutedEventArgs args)
     {
@@ -237,11 +231,11 @@ public sealed partial class CenteringPage : Page
         void UpdateTitle() => title.IsEnabled = mode.SelectedIndex != (int)TitleMode.Any;
         UpdateTitle();
         mode.SelectionChanged += (_, _) => UpdateTitle();
-        content.Children.Add(new Grid
+        var titleHeader = new Grid
         {
             Children = { new TextBlock { Text = "窗口标题", VerticalAlignment = VerticalAlignment.Center }, mode }
-        });
-        content.Children.Add(title);
+        };
+        content.Children.Add(new StackPanel { Spacing = 8, Children = { titleHeader, title } });
         SizeFields? fields = null;
         CheckBox? maximize = null;
         if (_rules)
@@ -279,7 +273,7 @@ public sealed partial class CenteringPage : Page
         };
         content.Children.Add(new StackPanel
         {
-            Spacing = 4, Children = { new TextBlock { Text = "备注" }, new Grid { Children = { note, count } } }
+            Spacing = 8, Children = { new TextBlock { Text = "备注" }, new Grid { Children = { note, count } } }
         });
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         content.Children.Add(error);
@@ -349,9 +343,7 @@ internal sealed class WindowGroup(string process, List<WindowEntry> rows)
 {
     public string Process => process;
     public List<WindowEntry> Rows => rows;
-    public bool Movable { get; set; }
     public bool Expanded { get; set; } = true;
-    public bool Multiple => Rows.Count > 1;
     public FrameworkElement Header => WindowPicker.Identity(Rows[0].App, "");
     public string CountLabel => Rows[0].HasRule ? $"{Rows.Count} 条规则" : $"{Rows.Count} 个条目";
 }
@@ -362,7 +354,6 @@ internal sealed class WindowEntry(WindowMatch app, SizeRule? rule = null)
     public SizeRule? Rule => rule;
     public bool HasRule => Rule != null;
     public bool Enabled => Rule?.Enabled == true;
-    public bool Movable { get; set; }
     public string Condition => App.Mode switch
     {
         TitleMode.Exact => $"标题等于「{App.Title}」",

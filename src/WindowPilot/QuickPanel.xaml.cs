@@ -133,10 +133,10 @@ public sealed partial class QuickPanel : UserControl, IDisposable
     private FrameworkElement AddSteps(TextBox box)
     {
         // 标题覆盖整组控件，输入框与两侧按钮等高。
-        var group = new StackPanel { Spacing = 6 };
+        var group = new StackPanel { Spacing = 8 };
         group.Children.Add(new TextBlock { Text = (string)box.Header });
         box.Header = null;
-        var steps = new Grid { ColumnSpacing = 6 };
+        var steps = new Grid { ColumnSpacing = 8 };
         steps.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         steps.ColumnDefinitions.Add(new ColumnDefinition());
         steps.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

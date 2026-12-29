@@ -16,7 +16,6 @@ public sealed partial class PanelPage : Page
         InitializeComponent();
         _settings = settings;
         _updateWarning = updateWarning;
-        Center.Loaded += StateSwitch.AlignLeft;
         Center.IsOn = settings.CenterAfterResize;
         Center.Toggled += (_, _) =>
         {
