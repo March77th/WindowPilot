@@ -251,13 +251,20 @@ public sealed partial class CenteringPage : Page
             state.OnChoiceChanged(UpdateFields);
         }
 
-        // 给字数和文本框自带的清除按钮分别留出空间。
+        // 文本区为计数留位，清除按钮由 WinUI 单独占列。
         note.Padding = new Thickness(10, 5, 54, 6);
         var count = new TextBlock
         {
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 36, 0), FontSize = 12, Opacity = 0.7, IsHitTestVisible = false
+            FontSize = 12, Opacity = 0.7, IsHitTestVisible = false
         };
+        // 单行备注框仅在聚焦且有内容时显示清除按钮。
+        void UpdateMargin() => count.Margin = new Thickness(0, 0,
+            note.FocusState != FocusState.Unfocused && note.Text.Length > 0 ? 36 : 10, 0);
+        UpdateMargin();
+        note.GotFocus += (_, _) => UpdateMargin();
+        note.LostFocus += (_, _) => UpdateMargin();
+        note.TextChanged += (_, _) => UpdateMargin();
         const int limit = 20;
         int length = new StringInfo(note.Text).LengthInTextElements;
         count.Text = $"{length}/{limit}";
