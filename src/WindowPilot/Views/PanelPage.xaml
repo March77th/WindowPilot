@@ -7,7 +7,7 @@
     <StackPanel Spacing="12">
         <controls:SettingsCard Header="调整后居中"
                                Description="仅用于快捷尺寸面板的手动调整">
-            <ToggleSwitch Style="{StaticResource SwitchOnly}" x:Name="Center" />
+            <ToggleSwitch x:Name="Center" />
         </controls:SettingsCard>
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <StackPanel VerticalAlignment="Center">

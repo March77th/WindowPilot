@@ -8,7 +8,7 @@
         <StackPanel x:Name="Options" Spacing="12">
             <controls:SettingsCard Header="自动居中"
                                    Description="新窗口打开时在目标显示器的工作区居中">
-                <ToggleSwitch Style="{StaticResource SwitchOnly}" x:Name="EnabledSwitch" />
+                <ToggleSwitch x:Name="EnabledSwitch" />
             </controls:SettingsCard>
             <controls:SettingsCard Header="目标显示器">
                 <ComboBox x:Name="Displays" MinWidth="172" />
@@ -18,7 +18,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <NumberBox x:Name="Threshold" Minimum="0" Maximum="100" Width="100" SpinButtonPlacementMode="Compact" />
                     <TextBlock Text="%" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <ToggleSwitch Style="{StaticResource SwitchOnly}" x:Name="Filter" />
+                    <ToggleSwitch x:Name="Filter" />
                 </StackPanel>
             </controls:SettingsCard>
         </StackPanel>
@@ -70,8 +70,8 @@
                                                                Visibility="{x:Bind HasDetails}" Opacity="0.75" Style="{StaticResource CaptionTextBlockStyle}" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16">
-                                                    <ToggleSwitch Style="{StaticResource SwitchOnly}" Visibility="{x:Bind HasRule}" IsOn="{x:Bind Enabled}"
-                                                                  Toggled="ToggleRule" />
+                                                    <ToggleSwitch Visibility="{x:Bind HasRule}" IsOn="{x:Bind Enabled}"
+                                                                  Loaded="OnSwitchLoaded" Toggled="ToggleRule" />
                                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                                         <Button Content="编辑" Click="EditEntry" />
                                                         <Button Content="删除" Click="DeleteEntry" />

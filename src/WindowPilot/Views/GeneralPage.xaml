@@ -10,7 +10,7 @@
             <controls:SettingsCard.HeaderIcon>
                 <FontIcon Glyph="&#xE7E8;" />
             </controls:SettingsCard.HeaderIcon>
-            <ToggleSwitch Style="{StaticResource SwitchOnly}" x:Name="Startup" />
+            <ToggleSwitch x:Name="Startup" />
         </controls:SettingsCard>
         <views:NoticeBar x:Name="Status" />
     </StackPanel>

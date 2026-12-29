@@ -15,6 +15,7 @@ public sealed partial class PanelPage : Page
     internal PanelPage(Preferences settings, Action updateWarning)
     {
         InitializeComponent();
+        Center.Loaded += StateSwitch.AlignLeft;
         _settings = settings;
         _updateWarning = updateWarning;
         Center.IsOn = settings.CenterAfterResize;

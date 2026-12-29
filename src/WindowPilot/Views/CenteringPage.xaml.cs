@@ -18,6 +18,8 @@ public sealed partial class CenteringPage : Page
     internal CenteringPage(Preferences settings, Action updateWarning, bool rules = false)
     {
         InitializeComponent();
+        EnabledSwitch.Loaded += StateSwitch.AlignLeft;
+        Filter.Loaded += StateSwitch.AlignLeft;
         _settings = settings;
         _rules = rules;
         _updateWarning = updateWarning;
@@ -187,6 +189,8 @@ public sealed partial class CenteringPage : Page
         items.RemoveAt(_from);
         items.Insert(_to, item);
     }
+
+    private void OnSwitchLoaded(object sender, RoutedEventArgs args) => StateSwitch.AlignLeft(sender, args);
 
     private void ToggleRule(object sender, RoutedEventArgs args)
     {
