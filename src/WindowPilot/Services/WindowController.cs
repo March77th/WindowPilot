@@ -90,7 +90,15 @@ internal sealed class WindowController(Preferences settings)
         return null;
     }
 
-    // 首次显示后等窗口位置和大小连续稳定，给延迟标题留出时间。
+    private (SizeRule? Rule, bool Listed) MatchWindow(HWND hwnd, string path)
+    {
+        string exe = Path.GetFileName(path);
+        string className = WindowCatalog.ClassName(hwnd);
+        var rule = settings.Rules.FirstOrDefault(r => r.Enabled && r.Target.Matches(exe, className));
+        return (rule, settings.ActiveList.Any(entry => entry.Matches(exe, className)));
+    }
+
+    // 布局稳定后，只有可能自动居中的窗口才需要等标题。
     private async Task WaitForLayoutAsync(HWND hwnd, uint process, CancellationToken token)
     {
         long deadline = Environment.TickCount64 + 1200;
@@ -102,7 +110,13 @@ internal sealed class WindowController(Preferences settings)
             if (!Usable(hwnd, process, token) || !IsApplication(hwnd) || !GetWindowRect(hwnd, out var rect)) break;
             stable = (Rectangle)rect == previous ? stable + 1 : 0;
             previous = rect;
-            if (stable >= 2 && (!settings.Centering.Enabled || GetWindowTextLength(hwnd) > 0)) break;
+            if (stable < 2) continue;
+            if (!settings.Centering.Enabled || GetWindowTextLength(hwnd) > 0) break;
+            if (stable == 2 && ProcessPath(process) is string path)
+            {
+                var (rule, listed) = MatchWindow(hwnd, path);
+                if (rule?.Maximize == true || listed != settings.Centering.UseWhitelist) break;
+            }
         }
         while (Environment.TickCount64 < deadline);
     }
@@ -124,9 +138,7 @@ internal sealed class WindowController(Preferences settings)
         if (process != Environment.ProcessId && Usable(hwnd, process, token) && IsApplication(hwnd)
             && ProcessPath(process) is string path)
         {
-            string exe = Path.GetFileName(path);
-            string className = WindowCatalog.ClassName(hwnd);
-            var rule = settings.Rules.FirstOrDefault(r => r.Enabled && r.Target.Matches(exe, className));
+            var (rule, listed) = MatchWindow(hwnd, path);
             var frame = Measure(hwnd);
             var original = MonitorAt(frame.Center);
             bool maximized = IsZoomed(hwnd);
@@ -137,8 +149,6 @@ internal sealed class WindowController(Preferences settings)
             else if (rule?.Maximize != true && (maximized ? rule != null : !FullScreen(frame, original)))
             {
                 var options = settings.Centering;
-                var list = settings.ActiveList;
-                bool listed = list.Any(entry => entry.Matches(exe, className));
                 Size expected = rule == null ? frame.Visible.Size : new(rule.Width, rule.Height);
                 // 空标题可能是启动画面，明确指定的尺寸规则仍然生效。
                 bool center = GetWindowTextLength(hwnd) > 0 && WindowLayout.ShouldCenter(options, listed, expected, original.Screen.Size);
