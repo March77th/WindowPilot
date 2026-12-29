@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -153,19 +154,18 @@ public sealed partial class BackupPage : Page
     {
         _settings.RefreshLogin();
         var next = _settings.Preview(json);
-        var mode = new ComboBox
-        {
-            ItemsSource = new[] { "兼容（保留本地重复项）", "覆盖（替换备份中的类别）" },
-            SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch
-        };
+        var mode = new Segmented { ItemsSource = new[] { "兼容", "覆盖" }, SelectedIndex = 0 };
+        var description = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        void UpdateDescription() => description.Text = (mode.SelectedIndex == 0
+            ? "合并名单、规则和常用尺寸，重复项保留本地内容。"
+            : "备份中的名单、规则和常用尺寸将替换对应的本地列表。")
+            + "单值偏好按备份恢复，未包含的类别保持不变。";
+        UpdateDescription();
+        mode.OnChoiceChanged(UpdateDescription);
         var machine = new CheckBox { Content = "同时导入机器专属设置" };
         var content = new StackPanel { Spacing = 12 };
-        content.Children.Add(mode);
-        content.Children.Add(new TextBlock
-        {
-            Text = "单值偏好按备份恢复。兼容模式合并名单、规则和常用尺寸。未包含的类别保持不变。",
-            TextWrapping = TextWrapping.Wrap
-        });
+        content.Children.Add(AppDialog.ChoiceRow("导入模式", mode));
+        content.Children.Add(description);
         content.Children.Add(machine);
         content.Children.Add(new TextBlock
         {

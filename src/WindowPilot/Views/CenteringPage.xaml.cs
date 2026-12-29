@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using System.Globalization;
@@ -77,12 +78,12 @@ public sealed partial class CenteringPage : Page
             int threshold = double.IsNaN(e.NewValue) ? options.Threshold : (int)Math.Round(e.NewValue);
             Threshold.Value = Change(options.Threshold, threshold, value => options.Threshold = value);
         };
-        Mode.SelectionChanged += (_, _) =>
+        Mode.OnChoiceChanged(() =>
         {
             _groups = [];
             Mode.SelectedIndex = Change(options.UseWhitelist, Mode.SelectedIndex == 1, value => options.UseWhitelist = value) ? 1 : 0;
             RenderEntries();
-        };
+        });
     }
 
     private T Change<T>(T previous, T value, Action<T> assign)
@@ -222,33 +223,32 @@ public sealed partial class CenteringPage : Page
         var note = new TextBox { Text = app.Note };
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(WindowPicker.Identity(app, $"进程名　{app.Process}\n窗口类名　{app.ClassName}"));
-        var mode = new ComboBox
+        var mode = new Segmented
         {
-            ItemsSource = new[] { "不限制", "包含", "完全匹配" }, SelectedIndex = (int)app.Mode,
-            Width = 120, HorizontalAlignment = HorizontalAlignment.Right
+            ItemsSource = new[] { "不限制", "包含", "完全匹配" }, SelectedIndex = (int)app.Mode
         };
         var title = new TextBox { Text = target?.Title ?? app.Title, PlaceholderText = "请输入窗口标题" };
         void UpdateTitle() => title.IsEnabled = mode.SelectedIndex != (int)TitleMode.Any;
         UpdateTitle();
-        mode.SelectionChanged += (_, _) => UpdateTitle();
-        var titleHeader = new Grid
-        {
-            Children = { new TextBlock { Text = "窗口标题", VerticalAlignment = VerticalAlignment.Center }, mode }
-        };
+        mode.OnChoiceChanged(UpdateTitle);
+        var titleHeader = AppDialog.ChoiceRow("窗口标题", mode);
         content.Children.Add(new StackPanel { Spacing = 8, Children = { titleHeader, title } });
         SizeFields? fields = null;
-        CheckBox? maximize = null;
+        Segmented? state = null;
         if (_rules)
         {
             var size = target?.Size ?? default;
             fields = new SizeFields(rule?.Width ?? size.Width, rule?.Height ?? size.Height);
-            maximize = new CheckBox { Content = "最大化窗口", IsChecked = rule?.Maximize == true };
-            content.Children.Add(maximize);
+            state = new Segmented
+            {
+                ItemsSource = new[] { "指定尺寸", "最大化" }, SelectedIndex = rule?.Maximize == true ? 1 : 0
+            };
+            content.Children.Add(AppDialog.ChoiceRow("窗口状态", state));
             content.Children.Add(fields);
             // 最大化时保留输入框的位置和原值。
-            void UpdateFields() => fields.WidthBox.IsEnabled = fields.HeightBox.IsEnabled = maximize.IsChecked != true;
+            void UpdateFields() => fields.WidthBox.IsEnabled = fields.HeightBox.IsEnabled = state.SelectedIndex == 0;
             UpdateFields();
-            maximize.Click += (_, _) => UpdateFields();
+            state.OnChoiceChanged(UpdateFields);
         }
 
         // 给字数和文本框自带的清除按钮分别留出空间。
@@ -310,7 +310,7 @@ public sealed partial class CenteringPage : Page
                 error.Text = $"备注最多 {limit} 个字。";
                 args.Cancel = true;
             }
-            else if (fields != null && maximize?.IsChecked != true && !fields.Valid)
+            else if (fields != null && state?.SelectedIndex == 0 && !fields.Valid)
             {
                 error.Text = "请输入正整数宽度和高度。";
                 args.Cancel = true;
@@ -320,7 +320,7 @@ public sealed partial class CenteringPage : Page
         {
             if (fields != null)
             {
-                var value = new SizeRule(updated, fields.PixelWidth, fields.PixelHeight, maximize?.IsChecked == true, rule?.Enabled ?? true);
+                var value = new SizeRule(updated, fields.PixelWidth, fields.PixelHeight, state?.SelectedIndex == 1, rule?.Enabled ?? true);
                 Edit(_settings.Rules, rules =>
                 {
                     if (rule == null) rules.Add(value);

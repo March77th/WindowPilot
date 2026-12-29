@@ -30,6 +30,7 @@
     <Manifest Include="$(ApplicationManifest)" />
     <PackageReference Include="CommunityToolkit.WinUI.Behaviors" Version="8.3.261208" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.3.261208" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.3.261208" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
     <PackageReference Include="Meziantou.Framework.Win32.CredentialManager" Version="3.0.15" />

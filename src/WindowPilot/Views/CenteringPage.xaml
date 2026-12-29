@@ -23,10 +23,10 @@
             </controls:SettingsCard>
         </StackPanel>
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <ComboBox x:Name="Mode" MinWidth="130" VerticalAlignment="Center">
-                <ComboBoxItem Content="黑名单" />
-                <ComboBoxItem Content="白名单" />
-            </ComboBox>
+            <controls:Segmented x:Name="Mode" VerticalAlignment="Center">
+                <controls:SegmentedItem Content="黑名单" />
+                <controls:SegmentedItem Content="白名单" />
+            </controls:Segmented>
             <TextBlock x:Name="RuleLabel" Text="按应用和窗口标题设置尺寸或最大化" VerticalAlignment="Center" TextWrapping="Wrap" />
             <Button Grid.Column="1" x:Name="AddButton" Click="Add" Content="添加窗口" Style="{StaticResource AccentButtonStyle}" />
         </Grid>

@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -61,7 +62,7 @@ public sealed partial class PanelPage : Page
     {
         var fields = new SizeFields(original?.Width ?? 1800, original?.Height ?? 1200);
         var ratios = new (int X, int Y)[] { (1, 1), (4, 3), (3, 2), (16, 9) };
-        var ratio = new ComboBox
+        var ratio = new Segmented
         {
             ItemsSource = ratios.Select(r => $"{r.X}:{r.Y}").ToArray(), SelectedIndex = 0, IsEnabled = false
         };
@@ -82,7 +83,7 @@ public sealed partial class PanelPage : Page
         }
         fields.WidthBox.TextChanging += (_, _) => Adjust(true);
         fields.HeightBox.TextChanging += (_, _) => Adjust(false);
-        ratio.SelectionChanged += (_, _) => Adjust(true);
+        ratio.OnChoiceChanged(() => Adjust(true));
         locked.Click += (_, _) =>
         {
             ratio.IsEnabled = locked.IsChecked == true;
@@ -91,7 +92,7 @@ public sealed partial class PanelPage : Page
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(fields);
-        content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { locked, ratio } });
+        content.Children.Add(new StackPanel { Spacing = 8, Children = { locked, ratio } });
         content.Children.Add(error);
         var dialog = AppDialog.Create(this, original == null ? "添加常用尺寸" : "编辑常用尺寸", content, "保存");
         AppDialog.ConfigureEditor(dialog, 360, 400);
