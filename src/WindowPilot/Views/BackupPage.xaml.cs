@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI;
 using CommunityToolkit.WinUI.Controls;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
@@ -244,6 +245,8 @@ public sealed partial class BackupPage : Page
                 token.ThrowIfCancellationRequested();
                 result.Text = "连接成功";
                 dialog.IsSecondaryButtonEnabled = true;
+                // ContentDialog 的保存按钮位于控件模板中。
+                (dialog.FindDescendant("SecondaryButton") as Button)?.Focus(FocusState.Programmatic);
             }
             catch (Exception ex) when (Expected(ex))
             {
