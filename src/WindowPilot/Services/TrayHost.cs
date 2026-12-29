@@ -88,18 +88,6 @@ internal sealed class TrayHost : IDisposable
         }
     }
 
-    public void Notify(string message)
-    {
-        try
-        {
-            _icon.ShowNotification("WindowPilot", message);
-        }
-        catch (InvalidOperationException)
-        {
-            // 资源管理器重启时通知可能无法投递，不能中断当前操作。
-        }
-    }
-
     public void Dispose()
     {
         Hotkeys.Dispose();

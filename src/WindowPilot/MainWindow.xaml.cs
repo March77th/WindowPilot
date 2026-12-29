@@ -115,7 +115,9 @@ public sealed partial class MainWindow : UserControl, IDisposable
 
     private void UpdateWarning()
     {
-        Warning.Message = _preferences.Error ?? _preferences.LoginWarning ?? _hotkeys.Warning ?? "";
+        var recovery = _preferences.RecoveredFile is string file ? $"配置损坏，已恢复默认设置。原文件已保留为 {file}。" : null;
+        Warning.Message = string.Join("\n", new[] { recovery, _preferences.Error, _preferences.LoginWarning, _hotkeys.Warning }
+            .Where(text => !string.IsNullOrEmpty(text)));
         Warning.IsOpen = Warning.Message.Length > 0;
     }
 

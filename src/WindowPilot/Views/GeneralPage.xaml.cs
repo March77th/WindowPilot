@@ -18,8 +18,8 @@ public sealed partial class GeneralPage : Page
             {
                 string? error = settings.ChangeLogin(Startup.IsOn);
                 Startup.IsOn = settings.AutoStart;
-                Status.Message = error ?? "";
-                Status.IsOpen = error != null;
+                if (error != null) Status.Show(error, InfoBarSeverity.Error);
+                else Status.IsOpen = false;
                 refresh();
             }
         };

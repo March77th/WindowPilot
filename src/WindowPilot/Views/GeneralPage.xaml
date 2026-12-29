@@ -1,6 +1,7 @@
 <Page
     x:Class="WindowPilot.Views.GeneralPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:views="using:WindowPilot.Views"
     xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel Spacing="6">
@@ -11,6 +12,6 @@
             </controls:SettingsCard.HeaderIcon>
             <ToggleSwitch x:Name="Startup" OnContent="开" OffContent="关" />
         </controls:SettingsCard>
-        <InfoBar x:Name="Status" Severity="Warning" />
+        <views:NoticeBar x:Name="Status" />
     </StackPanel>
 </Page>

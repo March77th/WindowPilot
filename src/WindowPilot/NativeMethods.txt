@@ -1,6 +1,8 @@
 AllowSetForegroundWindow
+SetLayeredWindowAttributes
 ChangeWindowMessageFilterEx
 CreateMutexEx
+CreateRoundRectRgn
 DefSubclassProc
 DwmGetWindowAttribute
 EnumDisplayMonitors
@@ -40,7 +42,9 @@ RegisterHotKey
 RegisterWindowMessage
 RemoveWindowSubclass
 SetForegroundWindow
+SetWindowLongW
 SetWindowPos
+SetWindowRgn
 SetWindowSubclass
 SetWindowText
 SetWinEventHook

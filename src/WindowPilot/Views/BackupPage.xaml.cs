@@ -111,20 +111,13 @@ public sealed partial class BackupPage : Page
             }
             catch (Exception ex) when (Expected(ex))
             {
-                Report(Describe(ex), InfoBarSeverity.Error);
+                Status.Show(Describe(ex), InfoBarSeverity.Error);
             }
             finally
             {
                 SetBusy(false);
             }
         }
-    }
-
-    private void Report(string text, InfoBarSeverity severity = InfoBarSeverity.Success)
-    {
-        Status.Message = text;
-        Status.Severity = severity;
-        Status.IsOpen = true;
     }
 
     private async void Export(object sender, RoutedEventArgs args) => await RunAsync(async () =>
@@ -136,7 +129,7 @@ public sealed partial class BackupPage : Page
         {
             _settings.RefreshLogin();
             await _settings.ExportFileAsync(file.Path);
-            Report("已导出设置。");
+            Status.Show("已导出设置。");
         }
     });
 
@@ -177,8 +170,8 @@ public sealed partial class BackupPage : Page
         {
             _settings.Restore(next, mode.SelectedIndex == 1, machine.IsChecked == true, _hotkeys);
             _refresh();
-            if (_hotkeys.Warning is string warning) Report($"设置已恢复。{warning}", InfoBarSeverity.Warning);
-            else Report("设置已恢复。");
+            if (_hotkeys.Warning is string warning) Status.Show($"设置已恢复。{warning}", InfoBarSeverity.Warning);
+            else Status.Show("设置已恢复。");
         }
         return accepted;
     }
@@ -258,7 +251,7 @@ public sealed partial class BackupPage : Page
         if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
         {
             SaveConnection(new DavConnection(address.Text.Trim(), user.Text), password.Password);
-            Report("连接已保存。");
+            Status.Show("连接已保存。");
         }
     });
 
@@ -284,7 +277,7 @@ public sealed partial class BackupPage : Page
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            Report("已取消操作。", InfoBarSeverity.Informational);
+            Status.Show("已取消操作。", InfoBarSeverity.Informational);
         }
         finally
         {
@@ -297,7 +290,7 @@ public sealed partial class BackupPage : Page
     private void Synced()
     {
         _settings.Connection = _settings.Connection! with { LastSync = DateTimeOffset.Now };
-        if (!_settings.Save()) Report(_settings.Error!, InfoBarSeverity.Warning);
+        if (!_settings.Save()) Status.Show(_settings.Error!, InfoBarSeverity.Warning);
     }
 
     private async void Upload(object sender, RoutedEventArgs args) => await Transfer("正在检查云端备份…", async dav =>
@@ -308,7 +301,7 @@ public sealed partial class BackupPage : Page
             Stage.Text = "正在上传并校验备份…";
             _settings.RefreshLogin();
             await dav.TransferAsync(_settings.Export().ToJsonString(), current);
-            Report("已上传设置。");
+            Status.Show("已上传设置。");
             Synced();
         }
     });
@@ -323,7 +316,7 @@ public sealed partial class BackupPage : Page
         if (await AppDialog.Create(this, "断开 WebDAV？", "移除本机连接和保存的凭据，保留云端备份。", "断开").ShowAsync() == ContentDialogResult.Secondary)
         {
             SaveConnection(null);
-            Report("已断开连接。");
+            Status.Show("已断开连接。");
         }
     });
 }

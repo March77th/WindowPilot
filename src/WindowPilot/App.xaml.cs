@@ -9,6 +9,7 @@ using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 using WindowPilot.Services;
+using WindowPilot.Views;
 
 namespace WindowPilot;
 
@@ -20,6 +21,7 @@ public partial class App : Application
     private Window? _settings;
     private WindowController? _windows;
     private Window? _panel;
+    private DesktopNotice? _notice;
     private bool _quitting;
     private bool _resetting;
     private HWND _panelTarget;
@@ -116,13 +118,17 @@ public partial class App : Application
         if (_preferences.FirstLaunch || _preferences.Error != null)
         {
             ShowSettings();
-            if (_preferences.RecoveredFile is string file)
-                _tray.Notify($"配置损坏，已恢复默认设置。原文件已保留为 {file}。");
         }
-        else if (_tray.Hotkeys.Warning != null)
+        if (_tray.Hotkeys.Warning != null)
         {
-            _tray.Notify(_tray.Hotkeys.Warning);
+            Notify(_tray.Hotkeys.Warning);
         }
+    }
+
+    private void Notify(string message, HWND target = default)
+    {
+        _notice ??= new DesktopNotice();
+        _notice.Show(message, target.IsNull ? PInvoke.GetForegroundWindow() : target);
     }
 
     // 复用合成宿主，避免每次创建 WinUI 窗口都留下新的 Composition 句柄。
@@ -136,7 +142,7 @@ public partial class App : Application
             {
                 args.Cancel = true;
                 if (host == _settings && _preferences.BackupBusy)
-                    _tray!.Notify("请先完成或取消当前操作。");
+                    Notify("请先完成或取消当前操作。");
                 else if (!_resetting && host.Content != null) ReleaseView(host);
             }
         };
@@ -180,13 +186,14 @@ public partial class App : Application
 
     private async void OnShortcut(Shortcut action)
     {
-        _monitor!.CancelPending(PInvoke.GetForegroundWindow());
+        var target = PInvoke.GetForegroundWindow();
+        _monitor!.CancelPending(target);
         switch (action)
         {
             case Shortcut.Center:
                 if (!await _windows!.CenterForegroundAsync())
                 {
-                    _tray!.Notify("当前窗口不支持居中或拒绝了移动请求。");
+                    Notify("当前窗口不支持居中或拒绝了移动请求。", target);
                 }
                 break;
             case Shortcut.Panel:
@@ -219,7 +226,7 @@ public partial class App : Application
             else if (_panelTarget == hwnd)
             {
                 _panelTarget = default;
-                _tray!.Notify("当前窗口不可用，请选择其他应用窗口。");
+                Notify("当前窗口不可用，请选择其他应用窗口。", hwnd);
             }
         }
     }
@@ -247,13 +254,14 @@ public partial class App : Application
     {
         if (_resetting)
         {
-            _tray!.Notify("请先完成或取消当前操作，再退出程序。");
+            Notify("请先完成或取消当前操作，再退出程序。");
             return;
         }
         _quitting = true;
         _panelTarget = default;
         _monitor!.Dispose();
         if (_panel?.Content != null) ReleaseView(_panel);
+        _notice?.Close();
         _panel?.Close();
         if (_settings?.Content != null) ReleaseView(_settings);
         _settings?.Close();
