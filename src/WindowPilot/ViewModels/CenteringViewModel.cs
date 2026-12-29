@@ -13,6 +13,7 @@ internal sealed partial class CenteringViewModel(
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial List<WindowGroup> Groups { get; private set; } = [];
 
+    public bool IsRuleEditor => rules;
     public bool IsEmpty => Groups.Count == 0;
 
     [RelayCommand]
