@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using WindowPilot.Core;
@@ -38,14 +37,6 @@ internal sealed partial class Preferences
 
         var candidate = new Preferences();
         candidate.Parse(data, this);
-        foreach (var item in candidate.Blacklist.Concat(candidate.Whitelist).Concat(candidate.Rules.Select(r => r.Target)))
-        {
-            if (string.IsNullOrWhiteSpace(item.Process) || string.IsNullOrWhiteSpace(item.ClassName) ||
-                item.Note == null || new StringInfo(item.Note).LengthInTextElements > 20)
-            {
-                throw new JsonException();
-            }
-        }
         return candidate;
     }
 

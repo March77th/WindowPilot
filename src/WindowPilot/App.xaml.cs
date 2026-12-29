@@ -243,8 +243,7 @@ public partial class App : Application
         _resetting = true;
         try
         {
-            await LoginTask.StartReplacementAsync();
-            _preferences.ClearLocalData();
+            await _preferences.ClearLocalDataAsync();
         }
         finally
         {

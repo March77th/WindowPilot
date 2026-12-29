@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using WindowPilot.Core;
@@ -22,8 +23,11 @@ internal sealed partial class Preferences
     private string? _savedJson;
     public bool BackupBusy { get; set; }
 
-    public void ClearLocalData()
+    public async Task ClearLocalDataAsync()
     {
+        if (_skipSave) throw new InvalidOperationException(Error);
+
+        await LoginTask.StartReplacementAsync();
         var defaults = new Preferences { AutoStart = AutoStart };
         if (!defaults.Save()) throw new InvalidOperationException(defaults.Error);
         try { CredentialStore.Delete(); }
@@ -232,8 +236,12 @@ internal sealed partial class Preferences
         if (local != null && !found) throw new JsonException();
         if (Bindings.Length != 2 || Bindings.Any(key => key != 0 && (key < 256 || key > 4095 || (key & 255) == 0)))
             throw new JsonException();
-        if (Centering.Threshold is < 0 or > 100 || Blacklist.Concat(Whitelist).Any(x => x == null)
-            || Rules.Any(r => r?.Target == null || (!r.Maximize && (r.Width <= 0 || r.Height <= 0)))
+        static bool InvalidTarget(WindowMatch? item) =>
+            item == null || string.IsNullOrWhiteSpace(item.Process) || string.IsNullOrWhiteSpace(item.ClassName)
+            || item.Note == null || new StringInfo(item.Note).LengthInTextElements > 20;
+
+        if (Centering.Threshold is < 0 or > 100 || Blacklist.Concat(Whitelist).Any(InvalidTarget)
+            || Rules.Any(r => r == null || InvalidTarget(r.Target) || (!r.Maximize && (r.Width <= 0 || r.Height <= 0)))
             || Presets.Any(p => p == null || p.Width <= 0 || p.Height <= 0))
             throw new JsonException();
     }
