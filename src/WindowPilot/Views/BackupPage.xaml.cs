@@ -46,8 +46,8 @@ public sealed partial class BackupPage : Page
             string time;
             try
             {
-                var info = await new WebDav(endpoint, password, query.Token).GetBackupInfoAsync();
-                time = info == null ? "暂无备份" : info.LastModified?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "服务器未提供";
+                var info = await new DavBackup(endpoint, password, query.Token).GetBackupInfoAsync();
+                time = info == null ? "暂无备份" : info.LastModifiedDate?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "服务器未提供";
             }
             catch (Exception ex) when (Expected(ex))
             {
@@ -80,6 +80,7 @@ public sealed partial class BackupPage : Page
         OperationCanceledException => testing ? "连接超时" : "请求超时，请检查网络后重试。",
         HttpRequestException http => (int?)http.StatusCode switch
         {
+            >= 300 and < 400 => "请填写重定向后的 WebDAV 目录地址。",
             401 => testing ? "用户名或密码错误" : "登录失败，请检查用户名和应用密码。",
             403 => testing ? "没有访问权限" : "服务器拒绝访问，请检查目录权限。",
             404 => testing ? "WebDAV 目录不存在" : "找不到云端备份或目录，请检查连接设置。",
@@ -232,7 +233,7 @@ public sealed partial class BackupPage : Page
             result.Text = "正在测试连接…";
             try
             {
-                var dav = new WebDav(new(address.Text.Trim(), user.Text), password.Password, cancellation.Token);
+                var dav = new DavBackup(new(address.Text.Trim(), user.Text), password.Password, cancellation.Token);
                 await dav.TestAsync();
                 cancellation.Token.ThrowIfCancellationRequested();
                 result.Text = "连接成功";
@@ -258,11 +259,11 @@ public sealed partial class BackupPage : Page
     private void Cancel(object sender, RoutedEventArgs args)
     {
         CancelTransfer.IsEnabled = false;
-        Stage.Text = "正在取消并核对结果…";
+        Stage.Text = "正在取消…";
         _transfer?.Cancel();
     }
 
-    private Task Transfer(string stage, Func<WebDav, Task> operation) => RunAsync(async () =>
+    private Task Transfer(string stage, Func<DavBackup, Task> operation) => RunAsync(async () =>
     {
         using var cancellation = new CancellationTokenSource();
         _transfer = cancellation;
@@ -273,7 +274,7 @@ public sealed partial class BackupPage : Page
         {
             var endpoint = _settings.Connection!;
             var password = CredentialStore.Read(endpoint) ?? throw new InvalidOperationException("请重新验证连接。");
-            await operation(new WebDav(endpoint, password, cancellation.Token));
+            await operation(new DavBackup(endpoint, password, cancellation.Token));
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -295,12 +296,12 @@ public sealed partial class BackupPage : Page
 
     private async void Upload(object sender, RoutedEventArgs args) => await Transfer("正在检查云端备份…", async dav =>
     {
-        var current = await dav.InspectAsync();
-        if (current == null || await AppDialog.Create(this, "覆盖云端备份？", "云端仅保留一份设置，原文件将被替换。", "覆盖").ShowAsync() == ContentDialogResult.Secondary)
+        bool create = await dav.GetBackupInfoAsync() == null;
+        if (create || await AppDialog.Create(this, "覆盖云端备份？", "云端仅保留一份设置，原文件将被替换。", "覆盖").ShowAsync() == ContentDialogResult.Secondary)
         {
             Stage.Text = "正在上传并校验备份…";
             _settings.RefreshLogin();
-            await dav.TransferAsync(_settings.Export().ToJsonString(), current);
+            await dav.UploadAsync(_settings.Export().ToJsonString(), create);
             Status.Show("已上传设置。");
             Synced();
         }

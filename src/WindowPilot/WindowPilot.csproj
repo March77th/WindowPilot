@@ -41,6 +41,7 @@
     <!-- 框架依赖发布需要显式引用与 WinUI 同版本的运行库包。 -->
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
     <PackageReference Include="TaskScheduler" Version="2.12.2" />
+    <PackageReference Include="WebDav.Client" Version="2.9.0" />
     <ProjectReference Include="..\WindowPilot.Core\WindowPilot.Core.csproj" />
   </ItemGroup>
 </Project>
