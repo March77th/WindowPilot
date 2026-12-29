@@ -101,7 +101,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         double contentHeight = PanelContent.DesiredSize.Height;
         const int maxPresetRows = 5;
         int rows = Presets.RowDefinitions.Count;
-        if (rows > maxPresetRows)
+        if (PresetSection.Visibility == Visibility.Visible && rows > maxPresetRows)
         {
             double rowHeight = (Presets.DesiredSize.Height + Presets.RowSpacing) / rows;
             contentHeight -= (rows - maxPresetRows) * rowHeight;
@@ -116,23 +116,15 @@ public sealed partial class QuickPanel : UserControl, IDisposable
     private void RenderPresets()
     {
         Presets.Children.Clear();
-        Presets.RowDefinitions.Clear();
         PresetSection.Visibility = _settings.Presets.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         foreach (var preset in _settings.Presets)
         {
-            int column = Presets.Children.Count % Presets.ColumnDefinitions.Count;
-            if (column == 0)
-            {
-                Presets.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            }
             var button = new Button
             {
                 Content = preset.ToString(),
                 Padding = new Thickness(4, 5, 4, 6),
                 HorizontalAlignment = HorizontalAlignment.Stretch
             };
-            Grid.SetRow(button, Presets.RowDefinitions.Count - 1);
-            Grid.SetColumn(button, column);
             button.Click += async (_, _) => await ApplyAsync(preset);
             Presets.Children.Add(button);
         }
