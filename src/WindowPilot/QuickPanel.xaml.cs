@@ -226,8 +226,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
             var app = _target.Match;
             var rules = _settings.Rules;
             // 优先更新自动布局使用的规则，仅有禁用规则时保留其状态。
-            SizeRule? FindRule() => _settings.EnabledRule(app.Process, app.ClassName)
-                ?? rules.FirstOrDefault(r => r.Target.Matches(app.Process, app.ClassName));
+            SizeRule? FindRule() => _settings.FindRule(app.Process, app.ClassName, _target.Title, includeDisabled: true);
             var existing = saveRule ? FindRule() : null;
             bool confirmed = true;
             if (existing != null)
@@ -283,7 +282,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
     {
         var app = _target.Match;
         var list = _settings.ActiveList;
-        if (list.Any(m => m.Matches(app.Process, app.ClassName)))
+        if (list.Any(m => m.Matches(app.Process, app.ClassName, _target.Title)))
         {
             ShowHint("此类窗口已在名单中。");
         }

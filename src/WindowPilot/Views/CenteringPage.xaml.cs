@@ -1,3 +1,5 @@
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -79,6 +81,7 @@ public sealed partial class CenteringPage : Page
         };
         Mode.SelectionChanged += (_, _) =>
         {
+            _groups = [];
             Mode.SelectedIndex = Change(options.UseWhitelist, Mode.SelectedIndex == 1, value => options.UseWhitelist = value) ? 1 : 0;
             RenderEntries();
         };
@@ -97,13 +100,95 @@ public sealed partial class CenteringPage : Page
         _updateWarning();
     }
 
+    private List<WindowGroup> _groups = [];
+
     private void RenderEntries()
     {
-        Message.Visibility = Visibility.Collapsed;
-        Entries.ItemsSource = _rules
-            ? _settings.Rules.Select(rule => new WindowEntry(rule.Target, rule)).ToArray()
-            : _settings.ActiveList.Select(app => new WindowEntry(app)).ToArray();
-        Empty.Visibility = Entries.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var rows = _rules
+            ? _settings.Rules.Select(rule => new WindowEntry(rule.Target, rule))
+            : _settings.ActiveList.Select(app => new WindowEntry(app));
+        // 新增条目自动展开所属组，其他操作保留折叠状态。
+        var previous = _groups.ToDictionary(g => g.Process, StringComparer.OrdinalIgnoreCase);
+        _groups = [];
+        foreach (var group in rows.GroupBy(row => row.App.Process, StringComparer.OrdinalIgnoreCase))
+        {
+            var item = new WindowGroup(group.Key, [.. group]);
+            if (previous.TryGetValue(group.Key, out var old))
+                item.Expanded = old.Expanded || item.Rows.Count > old.Rows.Count;
+            foreach (var row in item.Rows) row.Movable = item.Multiple;
+            _groups.Add(item);
+        }
+        foreach (var group in _groups) group.Movable = _groups.Count > 1;
+        Entries.ItemsSource = _groups;
+        Empty.Visibility = _groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private ItemsControl? _dragList;
+    private int _from, _to;
+
+    private void StartDrag(object sender, PointerRoutedEventArgs args)
+    {
+        var handle = (Border)sender;
+        if (args.GetCurrentPoint(handle).Properties.IsLeftButtonPressed && handle.CapturePointer(args.Pointer))
+        {
+            // 只在手柄所属的列表内定位，规则不能移到其他应用。
+            DependencyObject parent = handle;
+            while (parent is not ItemsControl) parent = VisualTreeHelper.GetParent(parent);
+            _dragList = (ItemsControl)parent;
+            _from = _to = _dragList.Items.IndexOf(handle.DataContext);
+            args.Handled = true;
+        }
+    }
+
+    private void MoveDrag(object sender, PointerRoutedEventArgs args)
+    {
+        if (_dragList is { } list)
+        {
+            double y = args.GetCurrentPoint(Entries).Position.Y;
+            double line = 0;
+            int index = 0;
+            for (; index < list.Items.Count; index++)
+            {
+                var row = (FrameworkElement)list.ContainerFromIndex(index);
+                line = row.TransformToVisual(Entries).TransformPoint(default).Y;
+                if (y < line + row.ActualHeight / 2) break;
+                line += row.ActualHeight;
+            }
+            _to = index > _from ? index - 1 : index;
+            Insertion.Margin = new Thickness(list == Entries ? 0 : 38, line - 1, 0, 0);
+            Insertion.Visibility = _from == _to ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+
+    private void CancelDrag(object sender, PointerRoutedEventArgs args)
+    {
+        _dragList = null;
+        Insertion.Visibility = Visibility.Collapsed;
+    }
+
+    private void EndDrag(object sender, PointerRoutedEventArgs args)
+    {
+        var list = _dragList;
+        ((Border)sender).ReleasePointerCapture(args.Pointer);
+        if (list != null && _from != _to)
+        {
+            if (list == Entries) MoveItem(_groups);
+            else MoveItem(((WindowGroup)list.DataContext).Rows);
+
+            // 按展示顺序写回原列表，同级规则仍按列表先后匹配。
+            var rows = _groups.SelectMany(group => group.Rows);
+            if (_rules)
+                Edit(_settings.Rules, items => { items.Clear(); items.AddRange(rows.Select(row => row.Rule!)); });
+            else
+                Edit(_settings.ActiveList, items => { items.Clear(); items.AddRange(rows.Select(row => row.App)); });
+        }
+    }
+
+    private void MoveItem<T>(List<T> items)
+    {
+        var item = items[_from];
+        items.RemoveAt(_from);
+        items.Insert(_to, item);
     }
 
     private void OnSwitchLoaded(object sender, RoutedEventArgs args) => StateSwitch.AlignLeft(sender, args);
@@ -129,25 +214,13 @@ public sealed partial class CenteringPage : Page
     }
 
     private bool ContainsTarget(WindowMatch app) => _rules
-        ? _settings.Rules.Any(r => r.Target.Matches(app.Process, app.ClassName))
-        : _settings.ActiveList.Any(m => m.Matches(app.Process, app.ClassName));
+        ? _settings.Rules.Any(r => r.Target.SameTarget(app))
+        : _settings.ActiveList.Any(m => m.SameTarget(app));
 
     private async void Add(object sender, RoutedEventArgs args)
     {
         var target = await WindowPicker.PickAsync(this);
-        if (target != null)
-        {
-            var app = target.Match;
-            if (ContainsTarget(app))
-            {
-                Message.Text = "此类窗口已存在，请编辑原条目。";
-                Message.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                await EditAsync(app, null, target);
-            }
-        }
+        if (target != null) await EditAsync(target.Match, null, target);
     }
 
     private async Task EditAsync(WindowMatch app, SizeRule? rule, WindowTarget? target)
@@ -155,6 +228,20 @@ public sealed partial class CenteringPage : Page
         var note = new TextBox { Text = app.Note };
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(WindowPicker.Identity(app, $"进程名　{app.Process}\n窗口类名　{app.ClassName}"));
+        var mode = new ComboBox
+        {
+            ItemsSource = new[] { "不限制", "包含", "完全匹配" }, SelectedIndex = (int)app.Mode,
+            Width = 120, HorizontalAlignment = HorizontalAlignment.Right
+        };
+        var title = new TextBox { Text = target?.Title ?? app.Title, PlaceholderText = "请输入窗口标题" };
+        void UpdateTitle() => title.IsEnabled = mode.SelectedIndex != (int)TitleMode.Any;
+        UpdateTitle();
+        mode.SelectionChanged += (_, _) => UpdateTitle();
+        content.Children.Add(new Grid
+        {
+            Children = { new TextBlock { Text = "窗口标题", VerticalAlignment = VerticalAlignment.Center }, mode }
+        });
+        content.Children.Add(title);
         SizeFields? fields = null;
         CheckBox? maximize = null;
         if (_rules)
@@ -196,17 +283,32 @@ public sealed partial class CenteringPage : Page
         });
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         content.Children.Add(error);
-        var dialog = AppDialog.Create(this, _rules ? "窗口尺寸规则" : "名单备注", content, "保存");
-        AppDialog.ConfigureEditor(dialog, 400, 480);
+        var dialog = AppDialog.Create(this, _rules ? "窗口尺寸规则" : "名单设置", content, "保存");
+        AppDialog.ConfigureEditor(dialog, 400, _rules ? 560 : 480);
+        WindowMatch updated = app;
         dialog.SecondaryButtonClick += (_, args) =>
         {
             // 覆盖导入可能包含相同条目，编辑时定位原对象。
-            bool stale = target != null
-                ? ContainsTarget(app)
-                : _rules && !_settings.Rules.Exists(r => ReferenceEquals(r, rule));
+            updated = app with
+            {
+                Note = note.Text, Mode = (TitleMode)mode.SelectedIndex, Title = title.IsEnabled ? title.Text : ""
+            };
+            bool stale = target == null && (_rules
+                ? !_settings.Rules.Exists(r => ReferenceEquals(r, rule))
+                : !_settings.ActiveList.Exists(m => ReferenceEquals(m, app)));
             if (stale)
             {
                 error.Text = "条目已更改，请取消后重新编辑。";
+                args.Cancel = true;
+            }
+            else if (title.IsEnabled && string.IsNullOrWhiteSpace(title.Text))
+            {
+                error.Text = "请输入窗口标题。";
+                args.Cancel = true;
+            }
+            else if ((target != null || !app.SameTarget(updated)) && ContainsTarget(updated))
+            {
+                error.Text = "相同的匹配条件已存在，请修改标题条件。";
                 args.Cancel = true;
             }
             else if (length > limit)
@@ -222,7 +324,6 @@ public sealed partial class CenteringPage : Page
         };
         if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
         {
-            var updated = app with { Note = note.Text };
             if (fields != null)
             {
                 var value = new SizeRule(updated, fields.PixelWidth, fields.PixelHeight, maximize?.IsChecked == true, rule?.Enabled ?? true);
@@ -244,11 +345,32 @@ public sealed partial class CenteringPage : Page
     }
 }
 
-internal sealed record WindowEntry(WindowMatch App, SizeRule? Rule = null)
+internal sealed class WindowGroup(string process, List<WindowEntry> rows)
 {
+    public string Process => process;
+    public List<WindowEntry> Rows => rows;
+    public bool Movable { get; set; }
+    public bool Expanded { get; set; } = true;
+    public bool Multiple => Rows.Count > 1;
+    public FrameworkElement Header => WindowPicker.Identity(Rows[0].App, "");
+    public string CountLabel => Rows[0].HasRule ? $"{Rows.Count} 条规则" : $"{Rows.Count} 个条目";
+}
+
+internal sealed class WindowEntry(WindowMatch app, SizeRule? rule = null)
+{
+    public WindowMatch App => app;
+    public SizeRule? Rule => rule;
     public bool HasRule => Rule != null;
     public bool Enabled => Rule?.Enabled == true;
-    public FrameworkElement Header
+    public bool Movable { get; set; }
+    public string Condition => App.Mode switch
+    {
+        TitleMode.Exact => $"标题等于「{App.Title}」",
+        TitleMode.Contains => $"标题包含「{App.Title}」",
+        _ => "不限标题"
+    };
+    public bool HasDetails => HasRule || App.Note.Length > 0;
+    public string Details
     {
         get
         {
@@ -256,9 +378,9 @@ internal sealed record WindowEntry(WindowMatch App, SizeRule? Rule = null)
             if (Rule != null)
             {
                 string size = Rule.Maximize ? "最大化" : $"{Rule.Width} × {Rule.Height}";
-                details = string.IsNullOrEmpty(App.Note) ? size : $"{size} · {App.Note}";
+                details = App.Note.Length == 0 ? size : $"{size} · {App.Note}";
             }
-            return WindowPicker.Identity(App, details);
+            return details;
         }
     }
 }

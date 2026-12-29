@@ -27,10 +27,9 @@
                 <ComboBoxItem Content="黑名单" />
                 <ComboBoxItem Content="白名单" />
             </ComboBox>
-            <TextBlock x:Name="RuleLabel" Text="按应用设置窗口尺寸或最大化" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock x:Name="RuleLabel" Text="按应用和窗口标题设置尺寸或最大化" VerticalAlignment="Center" TextWrapping="Wrap" />
             <Button Grid.Column="1" x:Name="AddButton" Click="Add" Content="添加窗口" Style="{StaticResource AccentButtonStyle}" />
         </Grid>
-        <TextBlock x:Name="Message" TextWrapping="Wrap" Visibility="Collapsed" />
         <Grid>
             <TextBlock x:Name="Empty" Text="名单为空" Opacity="0.7" />
             <ItemsControl x:Name="Entries">
@@ -40,18 +39,56 @@
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="views:WindowEntry">
-                        <controls:SettingsCard Header="{x:Bind Header}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <ToggleSwitch Visibility="{x:Bind HasRule}" IsOn="{x:Bind Enabled}"
-                                              OnContent="开" OffContent="关" Loaded="OnSwitchLoaded" Toggled="ToggleRule" />
-                                <Button Content="编辑" Click="EditEntry" />
-                                <Button Content="删除" Click="DeleteEntry" />
-                            </StackPanel>
-                        </controls:SettingsCard>
+                    <DataTemplate x:DataType="views:WindowGroup">
+                        <Grid>
+                            <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                      Padding="0" IsExpanded="{x:Bind Expanded, Mode=TwoWay}">
+                                <Expander.Header>
+                                    <Grid ColumnDefinitions="*,Auto" Margin="28,0,0,0">
+                                        <ContentControl Content="{x:Bind Header}" HorizontalContentAlignment="Stretch" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind CountLabel}" VerticalAlignment="Center"
+                                                   Opacity="0.7" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    </Grid>
+                                </Expander.Header>
+                                <ItemsControl ItemsSource="{x:Bind Rows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="views:WindowEntry">
+                                            <Grid ColumnDefinitions="32,*,Auto" Padding="38,9,14,9" ColumnSpacing="8">
+                                                <Border Background="Transparent" Visibility="{x:Bind Movable}"
+                                                        ToolTipService.ToolTip="拖动调整组内顺序"
+                                                        PointerPressed="StartDrag" PointerMoved="MoveDrag"
+                                                        PointerReleased="EndDrag" PointerCaptureLost="CancelDrag">
+                                                    <FontIcon Glyph="&#xE700;" FontSize="14" Opacity="0.6" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                                    <TextBlock Text="{x:Bind Condition}" TextTrimming="CharacterEllipsis"
+                                                               ToolTipService.ToolTip="{x:Bind Condition}" />
+                                                    <TextBlock Text="{x:Bind Details}" ToolTipService.ToolTip="{x:Bind Details}" TextTrimming="CharacterEllipsis"
+                                                               Visibility="{x:Bind HasDetails}" Opacity="0.75" Style="{StaticResource CaptionTextBlockStyle}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                                                    <ToggleSwitch Visibility="{x:Bind HasRule}" IsOn="{x:Bind Enabled}"
+                                                                  OnContent="开" OffContent="关" Loaded="OnSwitchLoaded" Toggled="ToggleRule" />
+                                                    <Button Content="编辑" Click="EditEntry" />
+                                                    <Button Content="删除" Click="DeleteEntry" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Expander>
+                            <Border Visibility="{x:Bind Movable}" Width="40" Height="48" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                    Background="Transparent" ToolTipService.ToolTip="拖动调整应用顺序"
+                                    PointerPressed="StartDrag" PointerMoved="MoveDrag"
+                                    PointerReleased="EndDrag" PointerCaptureLost="CancelDrag">
+                                <FontIcon Glyph="&#xE700;" FontSize="14" Opacity="0.6" />
+                            </Border>
+                        </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <Border x:Name="Insertion" Height="2" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                    VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
         </Grid>
     </StackPanel>
 </Page>

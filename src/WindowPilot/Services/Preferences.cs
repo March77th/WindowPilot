@@ -17,7 +17,7 @@ internal sealed partial class Preferences
 {
     private readonly string _path = Path.Combine(
         Environment.GetEnvironmentVariable("LOCALAPPDATA")!, "WindowPilot", "settings.json");
-    private const int SchemaVersion = 2;
+    private const int SchemaVersion = 3;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private bool _skipSave;
     private string? _savedJson;
@@ -52,8 +52,9 @@ internal sealed partial class Preferences
     public List<WindowMatch> Blacklist { get; private set; } = [new("ShellExperienceHost.exe", "Windows.UI.Core.CoreWindow", "Windows 通知中心")];
     public List<WindowMatch> Whitelist { get; private set; } = [];
     public List<SizeRule> Rules { get; private set; } = [];
-    public SizeRule? EnabledRule(string process, string className) =>
-        Rules.FirstOrDefault(r => r.Enabled && r.Target.Matches(process, className));
+    public SizeRule? FindRule(string process, string className, string title, bool includeDisabled = false) =>
+        Rules.Where(r => (r.Enabled || includeDisabled) && r.Target.Matches(process, className, title))
+            .OrderByDescending(r => r.Enabled).ThenByDescending(r => r.Target.Mode).FirstOrDefault();
 
     public List<WindowMatch> ActiveList => Centering.UseWhitelist ? Whitelist : Blacklist;
     public bool AutoStart { get; set; }
@@ -151,7 +152,7 @@ internal sealed partial class Preferences
                 var data = JsonNode.Parse(json, documentOptions: new() { AllowDuplicateProperties = false })
                     as JsonObject ?? throw new JsonException();
                 int version = data["schemaVersion"]?.GetValue<int>() ?? throw new JsonException();
-                if (version < SchemaVersion)
+                if (version < 2)
                 {
                     settings.FirstLaunch = true;
                 }
@@ -241,6 +242,7 @@ internal sealed partial class Preferences
             throw new JsonException();
         static bool InvalidTarget(WindowMatch? item) =>
             item == null || string.IsNullOrWhiteSpace(item.Process) || string.IsNullOrWhiteSpace(item.ClassName)
+            || !Enum.IsDefined(item.Mode) || (item.Mode == TitleMode.Any ? item.Title != "" : string.IsNullOrWhiteSpace(item.Title))
             || item.Note == null || new StringInfo(item.Note).LengthInTextElements > 20;
 
         if (Centering.Threshold is < 0 or > 100 || Blacklist.Concat(Whitelist).Any(InvalidTarget)

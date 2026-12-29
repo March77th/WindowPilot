@@ -23,6 +23,12 @@ internal readonly record struct MonitorInfo(string Device, Rectangle Screen, Rec
 
 internal static class WindowCatalog
 {
+    internal static string Title(HWND hwnd)
+    {
+        var buffer = new char[GetWindowTextLength(hwnd) + 1];
+        return new string(buffer, 0, GetWindowText(hwnd, buffer));
+    }
+
     internal static string ClassName(HWND hwnd)
     {
         Span<char> name = stackalloc char[256];
@@ -80,8 +86,7 @@ internal static class WindowCatalog
         WindowTarget? target = null;
         if (pid != Environment.ProcessId && WindowController.ProcessPath(pid) is string path)
         {
-            var buffer = new char[GetWindowTextLength(hwnd) + 1];
-            var title = new string(buffer, 0, GetWindowText(hwnd, buffer));
+            string title = Title(hwnd);
             string className = ClassName(hwnd);
             if (cache == null || !cache.TryGetValue(path, out var app))
             {

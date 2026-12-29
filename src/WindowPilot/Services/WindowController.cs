@@ -90,15 +90,15 @@ internal sealed class WindowController(Preferences settings)
         return null;
     }
 
-    private (SizeRule? Rule, bool Listed) MatchWindow(HWND hwnd, string path)
+    private (SizeRule? Rule, bool Listed) MatchWindow(HWND hwnd, string path, string title)
     {
         string exe = Path.GetFileName(path);
         string className = WindowCatalog.ClassName(hwnd);
-        var rule = settings.EnabledRule(exe, className);
-        return (rule, settings.ActiveList.Any(entry => entry.Matches(exe, className)));
+        var rule = settings.FindRule(exe, className, title);
+        return (rule, settings.ActiveList.Any(entry => entry.Matches(exe, className, title)));
     }
 
-    // 布局稳定后，只有可能自动居中的窗口才需要等标题。
+    // 标题规则可能覆盖通用最大化规则，关闭居中时也需等待标题。
     private async Task WaitForLayoutAsync(HWND hwnd, uint process, CancellationToken token)
     {
         long deadline = Environment.TickCount64 + 1200;
@@ -111,11 +111,16 @@ internal sealed class WindowController(Preferences settings)
             stable = (Rectangle)rect == previous ? stable + 1 : 0;
             previous = rect;
             if (stable < 2) continue;
-            if (!settings.Centering.Enabled || GetWindowTextLength(hwnd) > 0) break;
+            if (GetWindowTextLength(hwnd) > 0) break;
             if (stable == 2 && ProcessPath(process) is string path)
             {
-                var (rule, listed) = MatchWindow(hwnd, path);
-                if (rule?.Maximize == true || listed != settings.Centering.UseWhitelist) break;
+                string exe = Path.GetFileName(path);
+                string className = WindowCatalog.ClassName(hwnd);
+                bool NeedsTitle(WindowMatch m) => m.Mode != TitleMode.Any && m.SameClass(exe, className);
+                if (settings.Rules.Any(r => r.Enabled && NeedsTitle(r.Target))) continue;
+                var (rule, listed) = MatchWindow(hwnd, path, "");
+                if (!settings.Centering.Enabled || rule?.Maximize == true) break;
+                if (listed != settings.Centering.UseWhitelist && !settings.ActiveList.Any(NeedsTitle)) break;
             }
         }
         while (Environment.TickCount64 < deadline);
@@ -138,7 +143,8 @@ internal sealed class WindowController(Preferences settings)
         if (process != Environment.ProcessId && Usable(hwnd, process, token) && IsApplication(hwnd)
             && ProcessPath(process) is string path)
         {
-            var (rule, listed) = MatchWindow(hwnd, path);
+            string title = WindowCatalog.Title(hwnd);
+            var (rule, listed) = MatchWindow(hwnd, path, title);
             var frame = Measure(hwnd);
             var original = MonitorAt(frame.Center);
             bool maximized = IsZoomed(hwnd);
@@ -151,7 +157,7 @@ internal sealed class WindowController(Preferences settings)
                 var options = settings.Centering;
                 Size expected = rule == null ? frame.Visible.Size : new(rule.Width, rule.Height);
                 // 空标题可能是启动画面，明确指定的尺寸规则仍然生效。
-                bool center = GetWindowTextLength(hwnd) > 0 && WindowLayout.ShouldCenter(options, listed, expected, original.Screen.Size);
+                bool center = title.Length > 0 && WindowLayout.ShouldCenter(options, listed, expected, original.Screen.Size);
                 if (center || rule != null)
                 {
                     var target = center ? Target(original) : original;

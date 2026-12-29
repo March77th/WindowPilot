@@ -24,7 +24,7 @@ internal static class WindowPicker
         {
             row.Children.Add(new SymbolIcon(Symbol.AllApps) { Width = 32 });
         }
-        var labels = new StackPanel { Spacing = 3 };
+        var labels = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
         labels.Children.Add(new TextBlock
         {
             Text = string.IsNullOrEmpty(match.Name) ? match.Process : match.Name,

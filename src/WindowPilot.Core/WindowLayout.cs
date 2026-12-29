@@ -2,10 +2,26 @@ using System.Drawing;
 
 namespace WindowPilot.Core;
 
-public sealed record WindowMatch(string Process, string ClassName, string Note = "", string Name = "", byte[]? Icon = null)
+// 数值越大，匹配优先级越高。
+public enum TitleMode { Any, Contains, Exact }
+
+public sealed record WindowMatch(string Process, string ClassName, string Note = "", string Name = "", byte[]? Icon = null,
+    TitleMode Mode = TitleMode.Any, string Title = "")
 {
-    public bool Matches(string process, string className) =>
+    public bool SameClass(string process, string className) =>
         string.Equals(Process, process, StringComparison.OrdinalIgnoreCase) && ClassName == className;
+
+    public bool SameTarget(WindowMatch other) => SameClass(other.Process, other.ClassName)
+        && Mode == other.Mode && string.Equals(Title, other.Title, StringComparison.OrdinalIgnoreCase);
+
+    public bool Matches(string process, string className, string title) =>
+        SameClass(process, className) && (Mode switch
+        {
+            TitleMode.Any => true,
+            TitleMode.Contains => title.Contains(Title, StringComparison.OrdinalIgnoreCase),
+            TitleMode.Exact => title.Equals(Title, StringComparison.OrdinalIgnoreCase),
+            _ => false
+        });
 }
 
 public sealed record SizeRule(WindowMatch Target, int Width, int Height, bool Maximize = false, bool Enabled = true);
