@@ -28,44 +28,44 @@ internal sealed class Hotkeys(HWND hwnd, Preferences settings) : IDisposable
         }
     }
 
-    public bool Apply(int[] requested, bool startup = false)
+    public bool Apply(int[] requested)
     {
         var previous = settings.Bindings;
         settings.Bindings = requested;
         bool saved = settings.Save();
-        if (saved || startup)
-        {
-            // 先释放已改动的组合，允许导入时交换按键，未改动的注册继续生效。
-            for (int i = 0; i < _active.Length; i++)
-            {
-                if (_active[i] != 0 && _active[i] != requested[i])
-                {
-                    PInvoke.UnregisterHotKey(hwnd, _active[i]);
-                    _active[i] = 0;
-                }
-            }
-
-            // 保存用户选择，只有本次注册成功的动作才能响应 WM_HOTKEY。
-            var conflicts = new List<string>();
-            for (int i = 0; i < requested.Length; i++)
-            {
-                int key = requested[i];
-                if (key != 0 && _active[i] == 0)
-                {
-                    var modifiers = (HOT_KEY_MODIFIERS)(key >> 8) | HOT_KEY_MODIFIERS.MOD_NOREPEAT;
-                    if (!_active.Contains(key) && PInvoke.RegisterHotKey(hwnd, key, modifiers, (uint)(key & 255)))
-                        _active[i] = key;
-                    else
-                        conflicts.Add($"{Labels[i]}（{Format(key)}）");
-                }
-            }
-            Warning = conflicts.Count == 0 ? null : $"以下快捷键当前不可用，下次启动时会重试：{string.Join("、", conflicts)}。";
-        }
-        else
-        {
-            settings.Bindings = previous;
-        }
+        if (saved) Register();
+        else settings.Bindings = previous;
         return saved;
+    }
+
+    public void Register()
+    {
+        var requested = settings.Bindings;
+        // 先释放已改动的组合，允许导入时交换按键，未改动的注册继续生效。
+        for (int i = 0; i < _active.Length; i++)
+        {
+            if (_active[i] != 0 && _active[i] != requested[i])
+            {
+                PInvoke.UnregisterHotKey(hwnd, _active[i]);
+                _active[i] = 0;
+            }
+        }
+
+        // 只有本次注册成功的动作才能响应 WM_HOTKEY。
+        var conflicts = new List<string>();
+        for (int i = 0; i < requested.Length; i++)
+        {
+            int key = requested[i];
+            if (key != 0 && _active[i] == 0)
+            {
+                var modifiers = (HOT_KEY_MODIFIERS)(key >> 8) | HOT_KEY_MODIFIERS.MOD_NOREPEAT;
+                if (!_active.Contains(key) && PInvoke.RegisterHotKey(hwnd, key, modifiers, (uint)(key & 255)))
+                    _active[i] = key;
+                else
+                    conflicts.Add($"{Labels[i]}（{Format(key)}）");
+            }
+        }
+        Warning = conflicts.Count == 0 ? null : $"以下快捷键当前不可用，下次启动时会重试：{string.Join("、", conflicts)}。";
     }
 
     public static string Format(int chord)

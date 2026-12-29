@@ -95,6 +95,7 @@ internal sealed partial class Preferences
         try
         {
             AutoStart = LoginTask.Read();
+            LoginWarning = null;
         }
         catch (Exception ex) when (LoginTask.IsTaskError(ex))
         {

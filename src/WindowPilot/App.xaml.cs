@@ -19,7 +19,6 @@ public partial class App : Application
     private SafeFileHandle? _instance;
     private TrayHost? _tray;
     private Window? _settings;
-    private WindowController? _windows;
     private Window? _panel;
     private DesktopNotice? _notice;
     private bool _quitting;
@@ -87,10 +86,13 @@ public partial class App : Application
         else if (error != 183) // ERROR_ALREADY_EXISTS
         {
             _preferences = Preferences.Load();
+            bool previous = _preferences.AutoStart;
             _preferences.RefreshLogin();
             _preferences.LoginWarning ??= startupError;
+            if (_preferences.FirstLaunch || previous != _preferences.AutoStart) _preferences.Save();
             StartResident();
-            if ((restarting || startupError != null) && _settings == null) ShowSettings();
+            if (_preferences.FirstLaunch || _preferences.Error != null || restarting || startupError != null)
+                ShowSettings();
         }
         else
         {
@@ -102,9 +104,8 @@ public partial class App : Application
 
     private void StartResident()
     {
-        _tray = new TrayHost(_instanceName, ShowSettings, Quit, _preferences);
-        _windows = new WindowController(_preferences);
-        _monitor = new WindowMonitor(_windows);
+        _tray = new TrayHost(_instanceName, OpenFromTray, Quit, _preferences);
+        _monitor = new WindowMonitor(new WindowController(_preferences));
         _monitor.Destroyed += hwnd =>
         {
             if (_panelTarget == hwnd)
@@ -114,11 +115,7 @@ public partial class App : Application
             }
         };
         _tray.Hotkeys.Pressed += OnShortcut;
-        _tray.Hotkeys.Apply(_preferences.Bindings, startup: true);
-        if (_preferences.FirstLaunch || _preferences.Error != null)
-        {
-            ShowSettings();
-        }
+        _tray.Hotkeys.Register();
         if (_tray.Hotkeys.Warning != null)
         {
             Notify(_tray.Hotkeys.Warning);
@@ -172,6 +169,13 @@ public partial class App : Application
             settings.ReleasePage();
     }
 
+    private void OpenFromTray()
+    {
+        if (_settings?.AppWindow.IsVisible != true && _preferences.Page == "General")
+            _preferences.RefreshLogin();
+        ShowSettings();
+    }
+
     private void ShowSettings()
     {
         _settings ??= CreateHost("WindowPilot");
@@ -191,18 +195,18 @@ public partial class App : Application
         switch (action)
         {
             case Shortcut.Center:
-                if (!await _windows!.CenterForegroundAsync())
+                if (!await WindowController.CenterAsync(target))
                 {
                     Notify("当前窗口不支持居中或拒绝了移动请求。", target);
                 }
                 break;
             case Shortcut.Panel:
-                await OpenPanelAsync();
+                await OpenPanelAsync(target);
                 break;
         }
     }
 
-    private async Task OpenPanelAsync()
+    private async Task OpenPanelAsync(HWND hwnd)
     {
         if (_panel?.AppWindow.IsVisible == true)
         {
@@ -211,7 +215,6 @@ public partial class App : Application
         else if (_panelTarget.IsNull)
         {
             // 在读取图标和创建面板之前固定目标，重复触发不会改为面板自身。
-            var hwnd = PInvoke.GetForegroundWindow();
             _panelTarget = hwnd;
             var target = await Task.Run(() => WindowCatalog.ReadAsync(hwnd));
             if (_panelTarget == hwnd && target is { Exists: true } && WindowController.IsApplication(hwnd, manual: true))

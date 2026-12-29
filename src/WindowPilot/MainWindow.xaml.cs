@@ -161,11 +161,12 @@ public sealed partial class MainWindow : UserControl, IDisposable
     {
         if (args.SelectedItem is NavigationViewItem item)
         {
-            if (_preferences.Page != (string)item.Tag)
+            if (PageHost.Content != null && (string)item.Tag == "General")
             {
-                _preferences.Page = (string)item.Tag;
-                // 页面位置与窗口尺寸一起在关闭时保存。
+                _preferences.RefreshLogin();
+                UpdateWarning();
             }
+            _preferences.Page = (string)item.Tag;
             PageTitle.Text = (string)item.Content;
             PageHost.Content = _preferences.Page switch
             {

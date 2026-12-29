@@ -42,7 +42,7 @@ internal sealed class WindowMonitor : IDisposable
         {
             if (type == EVENT_OBJECT_SHOW)
             {
-                if (_created.Remove(hwnd))
+                if (_created.Remove(hwnd) && _controller.HasAutomaticLayout)
                 {
                     GetWindowThreadProcessId(hwnd, out var process);
                     var lifetime = new CancellationTokenSource();

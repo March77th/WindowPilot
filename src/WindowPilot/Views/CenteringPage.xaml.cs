@@ -177,11 +177,13 @@ public sealed partial class CenteringPage : Page
         var note = new TextBox { Text = app.Note };
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(WindowPicker.Identity(app, $"进程名　{app.Process}\n窗口类名　{app.ClassName}"));
-        var size = target?.Size ?? default;
-        var fields = new SizeFields(rule?.Width ?? size.Width, rule?.Height ?? size.Height);
-        var maximize = new CheckBox { Content = "最大化窗口", IsChecked = rule?.Maximize == true };
+        SizeFields? fields = null;
+        CheckBox? maximize = null;
         if (_rules)
         {
+            var size = target?.Size ?? default;
+            fields = new SizeFields(rule?.Width ?? size.Width, rule?.Height ?? size.Height);
+            maximize = new CheckBox { Content = "最大化窗口", IsChecked = rule?.Maximize == true };
             content.Children.Add(maximize);
             content.Children.Add(fields);
             // 最大化时保留输入框的位置和原值。
@@ -197,10 +199,19 @@ public sealed partial class CenteringPage : Page
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 36, 0), FontSize = 12, Opacity = 0.7, IsHitTestVisible = false
         };
-        void UpdateCount() => count.Text = $"{new StringInfo(note.Text).LengthInTextElements}/20";
-        UpdateCount();
-        note.TextChanging += (_, _) => UpdateCount();
-        note.BeforeTextChanging += (_, e) => e.Cancel = new StringInfo(e.NewText).LengthInTextElements > 20;
+        const int limit = 20;
+        int length = new StringInfo(note.Text).LengthInTextElements;
+        count.Text = $"{length}/{limit}";
+        note.BeforeTextChanging += (_, e) =>
+        {
+            int next = new StringInfo(e.NewText).LengthInTextElements;
+            if (next > limit) e.Cancel = true;
+            else
+            {
+                length = next;
+                count.Text = $"{length}/{limit}";
+            }
+        };
         content.Children.Add(new StackPanel
         {
             Spacing = 4, Children = { new TextBlock { Text = "备注" }, new Grid { Children = { note, count } } }
@@ -220,12 +231,12 @@ public sealed partial class CenteringPage : Page
                 error.Text = "条目已更改，请取消后重新编辑。";
                 args.Cancel = true;
             }
-            else if (new StringInfo(note.Text).LengthInTextElements > 20)
+            else if (length > limit)
             {
-                error.Text = "备注最多 20 个字。";
+                error.Text = $"备注最多 {limit} 个字。";
                 args.Cancel = true;
             }
-            else if (_rules && maximize.IsChecked != true && !fields.Valid)
+            else if (fields != null && maximize?.IsChecked != true && !fields.Valid)
             {
                 error.Text = "请输入正整数宽度和高度。";
                 args.Cancel = true;
@@ -234,9 +245,9 @@ public sealed partial class CenteringPage : Page
         if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
         {
             var updated = app with { Note = note.Text };
-            if (_rules)
+            if (fields != null)
             {
-                var value = new SizeRule(updated, fields.PixelWidth, fields.PixelHeight, maximize.IsChecked == true, rule?.Enabled ?? true);
+                var value = new SizeRule(updated, fields.PixelWidth, fields.PixelHeight, maximize?.IsChecked == true, rule?.Enabled ?? true);
                 Edit(_settings.Rules, rules =>
                 {
                     if (rule == null) rules.Add(value);

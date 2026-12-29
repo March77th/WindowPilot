@@ -9,7 +9,6 @@ public sealed partial class GeneralPage : Page
     {
         InitializeComponent();
         Startup.Loaded += StateSwitch.AlignLeft;
-        settings.RefreshLogin();
         Startup.IsOn = settings.AutoStart;
         Startup.Toggled += (_, _) =>
         {

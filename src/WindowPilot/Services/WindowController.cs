@@ -14,6 +14,8 @@ namespace WindowPilot.Services;
 
 internal sealed class WindowController(Preferences settings)
 {
+    public bool HasAutomaticLayout => settings.Centering.Enabled || settings.Rules.Exists(rule => rule.Enabled);
+
     private readonly record struct Frame(Rectangle Outer, Rectangle Visible)
     {
         public Point Center => new(Visible.X + Visible.Width / 2, Visible.Y + Visible.Height / 2);
@@ -151,9 +153,8 @@ internal sealed class WindowController(Preferences settings)
         }
     }
 
-    public Task<bool> CenterForegroundAsync()
+    public static Task<bool> CenterAsync(HWND hwnd)
     {
-        var hwnd = GetForegroundWindow();
         GetWindowThreadProcessId(hwnd, out var process);
         var frame = Measure(hwnd);
         var monitor = MonitorAt(frame.Center);
