@@ -14,9 +14,9 @@
                 <TextBlock Text="常用尺寸" Style="{StaticResource BodyStrongTextBlockStyle}" />
                 <TextBlock Text="拖动列表项可调整面板中的显示顺序" Style="{StaticResource CaptionTextBlockStyle}" />
             </StackPanel>
-            <Button Grid.Column="1" Content="添加尺寸" Click="Add" Style="{StaticResource AccentButtonStyle}" />
+            <Button Grid.Column="1" Content="添加尺寸" Command="{x:Bind Model.EditCommand}" Style="{StaticResource AccentButtonStyle}" />
         </Grid>
-        <ListView x:Name="Sizes" SelectionMode="None" CanReorderItems="True" CanDragItems="True"
+        <ListView x:Name="Sizes" DataContext="{x:Bind Model}" ItemsSource="{x:Bind Model.Presets}" SelectionMode="None" CanReorderItems="True" CanDragItems="True"
                   AllowDrop="True" DragItemsCompleted="Reordered">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="services:Preset">
@@ -24,8 +24,8 @@
                         <FontIcon Glyph="&#xE700;" FontSize="14" Opacity="0.65" />
                         <TextBlock Grid.Column="1" Text="{x:Bind ToString()}" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                            <Button Content="编辑" Click="EditPreset" />
-                            <Button Content="删除" Click="DeletePreset" />
+                            <Button Content="编辑" Command="{Binding DataContext.EditCommand, ElementName=Sizes}" CommandParameter="{x:Bind}" />
+                            <Button Content="删除" Command="{Binding DataContext.DeleteCommand, ElementName=Sizes}" CommandParameter="{x:Bind}" />
                         </StackPanel>
                     </Grid>
                 </DataTemplate>

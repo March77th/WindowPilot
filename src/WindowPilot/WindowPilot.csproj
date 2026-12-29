@@ -28,6 +28,7 @@
   <ItemGroup>
     <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
     <Manifest Include="$(ApplicationManifest)" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="CommunityToolkit.WinUI.Behaviors" Version="8.3.261208" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.3.261208" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.3.261208" />

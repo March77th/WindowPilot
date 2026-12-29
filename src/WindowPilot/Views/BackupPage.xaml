@@ -8,28 +8,28 @@
         <controls:SettingsCard Header="本地备份"
                                Description="将设置导出为 JSON 文件，或从文件恢复">
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="ImportButton" Content="导入" Click="Import" />
-                <Button x:Name="ExportButton" Content="导出" Click="Export" />
+                <Button IsEnabled="{x:Bind Model.Available, Mode=OneWay}" Content="导入" Command="{x:Bind ImportCommand}" />
+                <Button IsEnabled="{x:Bind Model.Available, Mode=OneWay}" Content="导出" Command="{x:Bind ExportCommand}" />
             </StackPanel>
         </controls:SettingsCard>
-        <controls:SettingsExpander x:Name="Cloud" Header="WebDAV" IsExpanded="True">
+        <controls:SettingsExpander Description="{x:Bind Model.Description, Mode=OneWay}" IsEnabled="{x:Bind Model.Available, Mode=OneWay}" Header="WebDAV" IsExpanded="True">
             <controls:SettingsExpander.Items>
                 <controls:SettingsCard Header="连接">
-                    <Button Content="连接设置" Click="Configure" />
+                    <Button Content="连接设置" Command="{x:Bind ConfigureCommand}" />
                 </controls:SettingsCard>
-                <controls:SettingsCard x:Name="Transfers" Header="云端备份" Visibility="Collapsed">
+                <controls:SettingsCard Header="云端备份" Visibility="{x:Bind Model.Connected, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Content="上传备份" Click="Upload" />
-                        <Button Content="下载并恢复" Click="Download" />
-                        <Button Content="断开连接" Click="Disconnect" />
+                        <Button Content="上传备份" Command="{x:Bind Model.TransferCommand}" CommandParameter="Upload" />
+                        <Button Content="下载并恢复" Command="{x:Bind Model.TransferCommand}" CommandParameter="Download" />
+                        <Button Content="断开连接" Command="{x:Bind DisconnectCommand}" />
                     </StackPanel>
                 </controls:SettingsCard>
             </controls:SettingsExpander.Items>
         </controls:SettingsExpander>
-        <StackPanel x:Name="Progress" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
+        <StackPanel Orientation="Horizontal" Spacing="12" Visibility="{x:Bind Model.Transferring, Mode=OneWay}">
             <ProgressRing Width="20" Height="20" IsActive="True" />
-            <TextBlock x:Name="Stage" VerticalAlignment="Center" />
-            <Button x:Name="CancelTransfer" Content="取消" Click="Cancel" />
+            <TextBlock Text="{x:Bind Model.Stage, Mode=OneWay}" VerticalAlignment="Center" />
+            <Button Content="取消" Command="{x:Bind Model.CancelCommand}" IsEnabled="{x:Bind Model.TransferCommand.CanBeCanceled, Mode=OneWay}" />
         </StackPanel>
         <views:NoticeBar x:Name="Status" />
     </StackPanel>

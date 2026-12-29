@@ -1,65 +1,31 @@
 using CommunityToolkit.WinUI.Controls;
-using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WindowPilot.Services;
+using WindowPilot.ViewModels;
 
 namespace WindowPilot.Views;
 
 public sealed partial class PanelPage : Page
 {
-    private readonly ObservableCollection<Preset> _presets;
-    private readonly Preferences _settings;
-    private readonly Action _updateWarning;
+    private PanelViewModel Model { get; }
 
     internal PanelPage(Preferences settings, Action updateWarning)
     {
         InitializeComponent();
         Center.Loaded += StateSwitch.AlignLeft;
-        _settings = settings;
-        _updateWarning = updateWarning;
+        Model = new(settings, updateWarning, EditAsync);
         Center.IsOn = settings.CenterAfterResize;
         Center.Toggled += (_, _) =>
         {
             Center.IsOn = settings.Change(settings.CenterAfterResize, Center.IsOn, value => settings.CenterAfterResize = value);
             updateWarning();
         };
-        _presets = new(settings.Presets);
-        Sizes.ItemsSource = _presets;
     }
 
-    private void SavePresets()
-    {
-        // 拖动先改变界面顺序，保存失败时再从配置恢复。
-        if (!_settings.EditList(_settings.Presets, items =>
-        {
-            items.Clear();
-            items.AddRange(_presets);
-        }))
-        {
-            _presets.Clear();
-            foreach (var item in _settings.Presets) _presets.Add(item);
-        }
-        _updateWarning();
-    }
+    private void Reordered(ListViewBase sender, DragItemsCompletedEventArgs args) => Model.SavePresets();
 
-    private void Reordered(ListViewBase sender, DragItemsCompletedEventArgs args) => SavePresets();
-
-    private async void EditPreset(object sender, RoutedEventArgs args) =>
-        await EditAsync((Preset)((Button)sender).DataContext);
-
-    // 覆盖导入允许同尺寸的独立条目。
-    private int IndexOf(Preset preset) => _settings.Presets.FindIndex(item => ReferenceEquals(item, preset));
-
-    private void DeletePreset(object sender, RoutedEventArgs args)
-    {
-        _presets.RemoveAt(IndexOf((Preset)((Button)sender).DataContext));
-        SavePresets();
-    }
-
-    private async void Add(object sender, RoutedEventArgs args) => await EditAsync(null);
-
-    private async Task EditAsync(Preset? original)
+    private async Task<Preset?> EditAsync(Preset? original)
     {
         var fields = new SizeFields(original?.Width ?? 1800, original?.Height ?? 1200);
         var ratios = new (int X, int Y)[] { (1, 1), (4, 3), (3, 2), (16, 9) };
@@ -100,18 +66,13 @@ public sealed partial class PanelPage : Page
         dialog.SecondaryButtonClick += (_, e) =>
         {
             var value = new Preset(fields.PixelWidth, fields.PixelHeight);
-            if (!fields.Valid || (original != value && _settings.Presets.Contains(value)))
+            if (!fields.Valid || (original != value && Model.Presets.Contains(value)))
             {
                 error.Text = fields.Valid ? "该尺寸已存在。" : "宽度和高度必须是正整数。";
                 e.Cancel = true;
             }
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
-        {
-            var value = new Preset(fields.PixelWidth, fields.PixelHeight);
-            if (original == null) _presets.Add(value);
-            else _presets[IndexOf(original)] = value;
-            SavePresets();
-        }
+        return await dialog.ShowAsync() == ContentDialogResult.Secondary
+            ? new Preset(fields.PixelWidth, fields.PixelHeight) : null;
     }
 }

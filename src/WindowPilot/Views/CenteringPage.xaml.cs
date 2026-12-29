@@ -5,6 +5,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WindowPilot.Core;
+using WindowPilot.ViewModels;
 using WindowPilot.Services;
 
 namespace WindowPilot.Views;
@@ -12,7 +13,7 @@ namespace WindowPilot.Views;
 public sealed partial class CenteringPage : Page
 {
     private readonly Preferences _settings;
-    private readonly Action _updateWarning;
+    private CenteringViewModel Model { get; }
     private readonly bool _rules;
 
     internal CenteringPage(Preferences settings, Action updateWarning, bool rules = false)
@@ -22,7 +23,7 @@ public sealed partial class CenteringPage : Page
         Filter.Loaded += StateSwitch.AlignLeft;
         _settings = settings;
         _rules = rules;
-        _updateWarning = updateWarning;
+        Model = new(settings, updateWarning, rules, EditEntryAsync);
         if (rules)
         {
             Options.Visibility = Mode.Visibility = Visibility.Collapsed;
@@ -36,10 +37,10 @@ public sealed partial class CenteringPage : Page
         }
         Loaded += (_, _) =>
         {
-            settings.EntriesChanged += RenderEntries;
-            RenderEntries();
+            settings.EntriesChanged += Model.Refresh;
+            Model.Refresh();
         };
-        Unloaded += (_, _) => settings.EntriesChanged -= RenderEntries;
+        Unloaded += (_, _) => settings.EntriesChanged -= Model.Refresh;
     }
 
     private void ConfigureCentering()
@@ -48,7 +49,6 @@ public sealed partial class CenteringPage : Page
         EnabledSwitch.IsOn = options.Enabled;
         Filter.IsOn = options.FilterSmall;
         Threshold.Value = options.Threshold;
-        Threshold.IsEnabled = Filter.IsOn;
         Mode.SelectedIndex = options.UseWhitelist ? 1 : 0;
         var screens = WindowCatalog.Displays().Select(screen => screen.Device);
         var ids = new List<string> { "original", "primary", "cursor" };
@@ -64,62 +64,27 @@ public sealed partial class CenteringPage : Page
         Displays.SelectedIndex = ids.IndexOf(_settings.Display);
         Displays.SelectionChanged += (_, _) =>
         {
-            var display = Change(_settings.Display, ids[Displays.SelectedIndex], value => _settings.Display = value);
+            var display = Model.Change(_settings.Display, ids[Displays.SelectedIndex], value => _settings.Display = value);
             Displays.SelectedIndex = ids.IndexOf(display);
         };
         EnabledSwitch.Toggled += (_, _) =>
         {
-            EnabledSwitch.IsOn = Change(options.Enabled, EnabledSwitch.IsOn, value => options.Enabled = value);
+            EnabledSwitch.IsOn = Model.Change(options.Enabled, EnabledSwitch.IsOn, value => options.Enabled = value);
         };
         Filter.Toggled += (_, _) =>
         {
-            Threshold.IsEnabled = Filter.IsOn = Change(options.FilterSmall, Filter.IsOn, value => options.FilterSmall = value);
+            Filter.IsOn = Model.Change(options.FilterSmall, Filter.IsOn, value => options.FilterSmall = value);
         };
         Threshold.ValueChanged += (_, e) =>
         {
             int threshold = double.IsNaN(e.NewValue) ? options.Threshold : (int)Math.Round(e.NewValue);
-            Threshold.Value = Change(options.Threshold, threshold, value => options.Threshold = value);
+            Threshold.Value = Model.Change(options.Threshold, threshold, value => options.Threshold = value);
         };
         Mode.OnChoiceChanged(() =>
         {
-            _groups = [];
-            Mode.SelectedIndex = Change(options.UseWhitelist, Mode.SelectedIndex == 1, value => options.UseWhitelist = value) ? 1 : 0;
-            RenderEntries();
+            Mode.SelectedIndex = Model.Change(options.UseWhitelist, Mode.SelectedIndex == 1, value => options.UseWhitelist = value) ? 1 : 0;
+            Model.SwitchMode();
         });
-    }
-
-    private T Change<T>(T previous, T value, Action<T> assign)
-    {
-        T result = _settings.Change(previous, value, assign);
-        _updateWarning();
-        return result;
-    }
-
-    private void Edit<T>(List<T> items, Action<List<T>> edit)
-    {
-        _settings.EditList(items, edit);
-        _updateWarning();
-    }
-
-    private List<WindowGroup> _groups = [];
-
-    private void RenderEntries()
-    {
-        var rows = _rules
-            ? _settings.Rules.Select(rule => new WindowEntry(rule.Target, rule))
-            : _settings.ActiveList.Select(app => new WindowEntry(app));
-        // 新增条目自动展开所属组，其他操作保留折叠状态。
-        var previous = _groups.ToDictionary(g => g.Process, StringComparer.OrdinalIgnoreCase);
-        _groups = [];
-        foreach (var group in rows.GroupBy(row => row.App.Process, StringComparer.OrdinalIgnoreCase))
-        {
-            var item = new WindowGroup(group.Key, [.. group]);
-            if (previous.TryGetValue(group.Key, out var old))
-                item.Expanded = old.Expanded || item.Rows.Count > old.Rows.Count;
-            _groups.Add(item);
-        }
-        Entries.ItemsSource = _groups;
-        Empty.Visibility = _groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private ItemsControl? _dragList;
@@ -171,23 +136,8 @@ public sealed partial class CenteringPage : Page
         ((Border)sender).ReleasePointerCapture(args.Pointer);
         if (list != null && _from != _to)
         {
-            if (list == Entries) MoveItem(_groups);
-            else MoveItem(((WindowGroup)list.DataContext).Rows);
-
-            // 按展示顺序写回原列表，同级规则仍按列表先后匹配。
-            var rows = _groups.SelectMany(group => group.Rows);
-            if (_rules)
-                Edit(_settings.Rules, items => { items.Clear(); items.AddRange(rows.Select(row => row.Rule!)); });
-            else
-                Edit(_settings.ActiveList, items => { items.Clear(); items.AddRange(rows.Select(row => row.App)); });
+            Model.Reorder(list == Entries ? null : (WindowGroup)list.DataContext, _from, _to);
         }
-    }
-
-    private void MoveItem<T>(List<T> items)
-    {
-        var item = items[_from];
-        items.RemoveAt(_from);
-        items.Insert(_to, item);
     }
 
     private void OnSwitchLoaded(object sender, RoutedEventArgs args) => StateSwitch.AlignLeft(sender, args);
@@ -196,30 +146,17 @@ public sealed partial class CenteringPage : Page
     {
         var toggle = (ToggleSwitch)sender;
         if (toggle.DataContext is WindowEntry { Rule: SizeRule rule } && toggle.IsOn != rule.Enabled)
-            Edit(_settings.Rules, rules => rules[rules.FindIndex(r => ReferenceEquals(r, rule))] = rule with { Enabled = toggle.IsOn });
+            Model.Edit(_settings.Rules, rules => rules[rules.FindIndex(r => ReferenceEquals(r, rule))] = rule with { Enabled = toggle.IsOn });
     }
 
-    private async void EditEntry(object sender, RoutedEventArgs args)
+    private async Task EditEntryAsync(WindowEntry? entry)
     {
-        var entry = (WindowEntry)((Button)sender).DataContext;
-        await EditAsync(entry.App, entry.Rule, null);
-    }
-
-    private void DeleteEntry(object sender, RoutedEventArgs args)
-    {
-        var entry = (WindowEntry)((Button)sender).DataContext;
-        if (entry.Rule != null) Edit(_settings.Rules, rules => rules.RemoveAll(r => ReferenceEquals(r, entry.Rule)));
-        else Edit(_settings.ActiveList, list => list.RemoveAll(m => ReferenceEquals(m, entry.App)));
-    }
-
-    private bool ContainsTarget(WindowMatch app) => _rules
-        ? _settings.Rules.Any(r => r.Target.SameTarget(app))
-        : _settings.ActiveList.Any(m => m.SameTarget(app));
-
-    private async void Add(object sender, RoutedEventArgs args)
-    {
-        var target = await WindowPicker.PickAsync(this);
-        if (target != null) await EditAsync(target.Match, null, target);
+        if (entry == null)
+        {
+            var target = await WindowPicker.PickAsync(this);
+            if (target != null) await EditAsync(target.Match, null, target);
+        }
+        else await EditAsync(entry.App, entry.Rule, null);
     }
 
     private async Task EditAsync(WindowMatch app, SizeRule? rule, WindowTarget? target)
@@ -311,7 +248,7 @@ public sealed partial class CenteringPage : Page
                 error.Text = "请输入窗口标题。";
                 args.Cancel = true;
             }
-            else if ((target != null || !app.SameTarget(updated)) && ContainsTarget(updated))
+            else if ((target != null || !app.SameTarget(updated)) && Model.ContainsTarget(updated))
             {
                 error.Text = "相同的匹配条件已存在，请修改标题条件。";
                 args.Cancel = true;
@@ -332,7 +269,7 @@ public sealed partial class CenteringPage : Page
             if (fields != null)
             {
                 var value = new SizeRule(updated, fields.PixelWidth, fields.PixelHeight, state?.SelectedIndex == 1, rule?.Enabled ?? true);
-                Edit(_settings.Rules, rules =>
+                Model.Edit(_settings.Rules, rules =>
                 {
                     if (rule == null) rules.Add(value);
                     else rules[rules.FindIndex(r => ReferenceEquals(r, rule))] = value;
@@ -340,7 +277,7 @@ public sealed partial class CenteringPage : Page
             }
             else
             {
-                Edit(_settings.ActiveList, list =>
+                Model.Edit(_settings.ActiveList, list =>
                 {
                     if (target != null) list.Add(updated);
                     else list[list.FindIndex(m => ReferenceEquals(m, app))] = updated;
@@ -359,8 +296,9 @@ internal sealed class WindowGroup(string process, List<WindowEntry> rows)
     public string CountLabel => Rows[0].HasRule ? $"{Rows.Count} 条规则" : $"{Rows.Count} 个条目";
 }
 
-internal sealed class WindowEntry(WindowMatch app, SizeRule? rule = null)
+internal sealed class WindowEntry(CenteringViewModel model, WindowMatch app, SizeRule? rule = null)
 {
+    public CenteringViewModel Model => model;
     public WindowMatch App => app;
     public SizeRule? Rule => rule;
     public bool HasRule => Rule != null;

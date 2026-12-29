@@ -1,3 +1,4 @@
+using WindowPilot.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -9,50 +10,28 @@ namespace WindowPilot.Views;
 
 public sealed partial class HotkeysPage : Page
 {
-    private readonly Hotkeys _hotkeys;
-    private readonly Action _updateWarning;
-    private readonly Button[] _buttons;
-    private int _recording = -1;
+    private HotkeysViewModel Model { get; }
 
     internal HotkeysPage(Hotkeys hotkeys, Action updateWarning)
     {
+        Model = new(hotkeys, updateWarning);
         InitializeComponent();
-        _buttons = [Key0, Key1];
-        _hotkeys = hotkeys;
-        _updateWarning = updateWarning;
         Unloaded += (_, _) => EndRecording();
-        RefreshKeys();
-    }
-
-    private void RefreshKeys()
-    {
-        for (int i = 0; i < _buttons.Length; i++)
-        {
-            _buttons[i].Content = Hotkeys.Format(_hotkeys.Current[i]);
-        }
     }
 
     private void Record(object sender, RoutedEventArgs args)
     {
-        var button = (Button)sender;
-        button.Focus(FocusState.Programmatic);
-        _recording = Array.IndexOf(_buttons, button);
-        button.Content = "请按组合键";
-        _hotkeys.Recording = Assign;
+        ((Button)sender).Focus(FocusState.Programmatic);
+        Model.Record(ReferenceEquals(sender, Key0) ? Shortcut.Center : Shortcut.Panel);
     }
 
     private void CancelRecording(object sender, RoutedEventArgs args) => EndRecording();
 
-    internal void EndRecording()
-    {
-        _recording = -1;
-        _hotkeys.Recording = null;
-        RefreshKeys();
-    }
+    internal void EndRecording() => Model.EndRecording();
 
     private void CaptureKey(object sender, KeyRoutedEventArgs args)
     {
-        if (_recording >= 0)
+        if (Model.IsRecording)
         {
             args.Handled = true;
             int key = (int)args.OriginalKey;
@@ -69,33 +48,13 @@ public sealed partial class HotkeysPage : Page
                 if (PInvoke.GetKeyState((int)VirtualKey.LeftWindows) < 0 || PInvoke.GetKeyState((int)VirtualKey.RightWindows) < 0) modifiers |= 8;
                 if (modifiers != 0)
                 {
-                    Assign((modifiers << 8) | key);
+                    Model.Assign((modifiers << 8) | key);
                 }
                 else
                 {
-                    _buttons[_recording].Content = "请同时按下修饰键";
+                    Model.Prompt = "请同时按下修饰键";
                 }
             }
         }
-    }
-
-    private void Assign(int chord)
-    {
-        _hotkeys.Assign(_recording, chord);
-        _updateWarning();
-        EndRecording();
-    }
-
-    private void Clear(object sender, RoutedEventArgs args)
-    {
-        _recording = int.Parse((string)((Button)sender).Tag);
-        Assign(0);
-    }
-
-    private void Reset(object sender, RoutedEventArgs args)
-    {
-        _hotkeys.Apply(Hotkeys.Defaults);
-        _updateWarning();
-        RefreshKeys();
     }
 }

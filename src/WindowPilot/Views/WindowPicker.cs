@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -65,9 +66,8 @@ internal static class WindowPicker
         var dialog = AppDialog.Create(owner, title, list, "选择");
         dialog.IsSecondaryButtonEnabled = false;
         WindowTarget? selected = null;
-        async Task Refresh()
+        var refreshCommand = new AsyncRelayCommand(async () =>
         {
-            refresh.IsEnabled = false;
             list.Items.Clear();
             foreach (var target in await Task.Run(WindowCatalog.ListAsync))
             {
@@ -84,12 +84,11 @@ internal static class WindowPicker
                 };
                 list.Items.Add(item);
             }
-            refresh.IsEnabled = true;
-        }
+        });
         list.SelectionChanged += (_, _) => dialog.IsSecondaryButtonEnabled = list.SelectedItem != null;
         dialog.SecondaryButtonClick += (_, _) => selected = (WindowTarget)((ListViewItem)list.SelectedItem).Tag;
-        refresh.Click += async (_, _) => await Refresh();
-        dialog.Opened += async (_, _) => await Refresh();
+        refresh.Command = refreshCommand;
+        dialog.Opened += async (_, _) => await refreshCommand.ExecuteAsync(null);
         await dialog.ShowAsync();
         return selected;
     }
