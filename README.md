@@ -28,4 +28,4 @@ pwsh -NoProfile -File .\build.ps1
 
 脚本清空 `artifacts/publish` 后发布 Release，生成安装包到 `artifacts/installer`，并输出版本、大小和 SHA256。临时验证文件放在 `artifacts/temp`。
 
-[功能清单](docs/功能清单.md) · [需求规格](docs/需求规格说明书.md) · [技术设计](docs/技术设计文档.md) · [开发进度](docs/开发任务清单.md)
+[需求规格](docs/需求规格说明书.md) · [技术设计](docs/技术设计文档.md) · [开发进度](docs/开发任务清单.md)
