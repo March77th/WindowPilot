@@ -48,12 +48,7 @@ public sealed partial class BackupPage : Page
 
     private async Task ExportAsync()
     {
-        var picker = new FileSavePicker(_window)
-        {
-            SuggestedStartLocation = PickerLocationId.Desktop,
-            SuggestedFileName = "WindowPilot_Backup",
-            DefaultFileExtension = ".json"
-        };
+        var picker = new FileSavePicker(_window) { SuggestedFileName = "WindowPilotBackup", DefaultFileExtension = ".json" };
         picker.FileTypeChoices.Add("JSON 文件", new List<string> { ".json" });
         var file = await picker.PickSaveFileAsync();
         if (file != null)
