@@ -17,7 +17,6 @@ internal sealed partial class Preferences
 {
     private readonly string _path = Path.Combine(
         Environment.GetEnvironmentVariable("LOCALAPPDATA")!, "WindowPilot", "settings.json");
-    private const int SchemaVersion = 3;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private bool _skipSave;
     private string? _savedJson;
@@ -140,6 +139,10 @@ internal sealed partial class Preferences
         return error;
     }
 
+    private static JsonObject ReadDocument(string json) =>
+        JsonNode.Parse(json, documentOptions: new() { AllowDuplicateProperties = false }) as JsonObject
+        ?? throw new JsonException();
+
     public static Preferences Load()
     {
         var settings = new Preferences();
@@ -149,24 +152,9 @@ internal sealed partial class Preferences
             string json = File.ReadAllText(path);
             try
             {
-                var data = JsonNode.Parse(json, documentOptions: new() { AllowDuplicateProperties = false })
-                    as JsonObject ?? throw new JsonException();
-                int version = data["schemaVersion"]?.GetValue<int>() ?? throw new JsonException();
-                if (version < SchemaVersion)
-                {
-                    settings.FirstLaunch = true;
-                }
-                else if (version > SchemaVersion)
-                {
-                    settings._skipSave = true;
-                    settings.Error = "配置由更高版本创建，已保留原文件。请使用对应版本打开。";
-                }
-                else
-                {
-                    settings.Parse(data);
-                    settings.Connection = data["webDav"]?.Deserialize<DavConnection>(Json);
-                    settings._savedJson = data.ToJsonString(Json);
-                }
+                var data = ReadDocument(json);
+                settings.Parse(data);
+                settings._savedJson = data.ToJsonString(Json);
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
             {
@@ -191,42 +179,36 @@ internal sealed partial class Preferences
 
     private void Parse(JsonObject data, Preferences? local = null)
     {
-        // 导入仅覆盖明确提供的字段。显式空列表有效，null 和无可用字段的备份无效。
+        // 缺失字段在本地取默认值，恢复备份时沿用当前值。空列表是有效值。
         bool found = false;
         T Read<T>(JsonObject? group, string key, T fallback)
         {
             if (group != null && group.TryGetPropertyValue(key, out var value))
             {
-                if (value == null && local == null) return fallback;
                 found = true;
                 return (value ?? throw new JsonException()).Deserialize<T>(Json) ?? throw new JsonException();
             }
             return fallback;
         }
 
-        JsonObject? Group(string key)
-        {
-            if (local != null && data.ContainsKey(key) && data[key] == null) throw new JsonException();
-            return data[key]?.AsObject();
-        }
+        JsonObject? Group(string key) => data.TryGetPropertyValue(key, out var node)
+            ? node as JsonObject ?? throw new JsonException() : null;
 
         if (local == null)
         {
-            Bounds = data["ui"]?["bounds"]?.Deserialize<WindowBounds>(Json);
+            var ui = Group("ui");
+            Bounds = ui?["bounds"]?.Deserialize<WindowBounds>(Json);
             if (Bounds is { WidthDip: <= 0 } or { HeightDip: <= 0 }) throw new JsonException();
-            Page = data["ui"]?["page"]?.GetValue<string>() ?? "General";
-            Centering = data["centering"]?.Deserialize<CenteringOptions>(Json) ?? Centering;
-        }
-        else
-        {
-            var options = Group("centering");
-            Centering.Enabled = Read(options, "enabled", local.Centering.Enabled);
-            Centering.FilterSmall = Read(options, "filterSmall", local.Centering.FilterSmall);
-            Centering.Threshold = Read(options, "threshold", local.Centering.Threshold);
-            Centering.UseWhitelist = Read(options, "useWhitelist", local.Centering.UseWhitelist);
+            Page = Read(ui, "page", Page);
+            Connection = data["webDav"]?.Deserialize<DavConnection>(Json);
         }
 
         var current = local ?? this;
+        var options = Group("centering");
+        Centering.Enabled = Read(options, "enabled", current.Centering.Enabled);
+        Centering.FilterSmall = Read(options, "filterSmall", current.Centering.FilterSmall);
+        Centering.Threshold = Read(options, "threshold", current.Centering.Threshold);
+        Centering.UseWhitelist = Read(options, "useWhitelist", current.Centering.UseWhitelist);
         var machine = Group("machine");
         Blacklist = Read(data, "blacklist", current.Blacklist);
         Whitelist = Read(data, "whitelist", current.Whitelist);
@@ -253,11 +235,20 @@ internal sealed partial class Preferences
 
     public DavConnection? Connection { get; set; }
 
+    // 本地和备份共用这些字段，本机界面和连接信息只在 Save 中追加。
+    private JsonObject SharedSettings() => JsonSerializer.SerializeToNode(new
+    {
+        Centering, Blacklist, Whitelist, Rules, Presets,
+        panel = new { CenterAfterResize },
+        hotkeys = Bindings,
+        machine = new { AutoStart, Display }
+    }, Json)!.AsObject();
+
     public bool Save()
     {
         if (!_skipSave)
         {
-            var document = Export();
+            var document = SharedSettings();
             document["webDav"] = JsonSerializer.SerializeToNode(Connection, Json);
             document["ui"] = JsonSerializer.SerializeToNode(new { Page, Bounds }, Json);
             string json = document.ToJsonString(Json);

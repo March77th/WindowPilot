@@ -6,6 +6,8 @@ namespace WindowPilot.Services;
 
 internal sealed partial class Preferences
 {
+    private const int BackupVersion = 1;
+
     public async Task ExportFileAsync(string path)
     {
         string temp = path + $".{Guid.NewGuid():N}.tmp";
@@ -20,20 +22,17 @@ internal sealed partial class Preferences
         }
     }
 
-    // 导出仅从白名单构造，避免泄露本机窗口状态、WebDAV 和登录凭据。
-    public JsonObject Export() => JsonSerializer.SerializeToNode(new
+    public JsonObject Export()
     {
-        schemaVersion = SchemaVersion,
-        Centering, Blacklist, Whitelist, Rules, Presets,
-        panel = new { CenterAfterResize },
-        hotkeys = Bindings,
-        machine = new { AutoStart, Display }
-    }, Json)!.AsObject();
+        var backup = SharedSettings();
+        backup.Insert(0, "windowPilotBackup", BackupVersion);
+        return backup;
+    }
 
     public Preferences Preview(string json)
     {
-        var data = JsonNode.Parse(json) as JsonObject ?? throw new JsonException();
-        if (data["schemaVersion"]?.GetValue<int>() != SchemaVersion) throw new JsonException();
+        var data = ReadDocument(json);
+        if (data["windowPilotBackup"]?.GetValue<int>() != BackupVersion) throw new JsonException();
 
         var candidate = new Preferences();
         candidate.Parse(data, this);
