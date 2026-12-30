@@ -32,7 +32,9 @@ internal sealed partial class Preferences
     public Preferences Preview(string json)
     {
         var data = ReadDocument(json);
-        if (data["windowPilotBackup"]?.GetValue<int>() != BackupVersion) throw new JsonException();
+        if (data["windowPilotBackup"] is not JsonValue marker ||
+            !marker.TryGetValue<int>(out var version) || version != BackupVersion)
+            throw new JsonException();
 
         var candidate = new Preferences();
         candidate.Parse(data, this);
