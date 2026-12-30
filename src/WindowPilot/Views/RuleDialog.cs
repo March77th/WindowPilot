@@ -68,17 +68,12 @@ internal sealed class RuleDialog(FrameworkElement owner, Preferences settings, C
         note.LostFocus += (_, _) => UpdateMargin();
         note.TextChanged += (_, _) => UpdateMargin();
         const int limit = 20;
-        int length = new StringInfo(note.Text).LengthInTextElements;
-        count.Text = $"{length}/{limit}";
+        count.Text = $"{new StringInfo(note.Text).LengthInTextElements}/{limit}";
         note.BeforeTextChanging += (_, e) =>
         {
-            int next = new StringInfo(e.NewText).LengthInTextElements;
-            if (next > limit) e.Cancel = true;
-            else
-            {
-                length = next;
-                count.Text = $"{length}/{limit}";
-            }
+            int length = new StringInfo(e.NewText).LengthInTextElements;
+            if (length > limit) e.Cancel = true;
+            else count.Text = $"{length}/{limit}";
         };
         content.Children.Add(new StackPanel
         {
@@ -112,11 +107,6 @@ internal sealed class RuleDialog(FrameworkElement owner, Preferences settings, C
             else if ((target != null || !app.SameTarget(updated)) && model.ContainsTarget(updated))
             {
                 error.Text = "相同的匹配条件已存在，请修改标题条件。";
-                args.Cancel = true;
-            }
-            else if (length > limit)
-            {
-                error.Text = $"备注最多 {limit} 个字。";
                 args.Cancel = true;
             }
             else if (fields != null && state?.SelectedIndex == 0 && !fields.Valid)
