@@ -17,18 +17,18 @@ public sealed partial class QuickPanel : UserControl, IDisposable
 {
     private readonly Window _host;
     private readonly Action _close;
-    private readonly Action<string, HWND, InfoBarSeverity> _notifyListResult;
+    private readonly Action<string, HWND, InfoBarSeverity> _notify;
     private readonly Preferences _settings;
     private WindowTarget _target = null!;
     private readonly SizeFields _fields;
     private CancellationTokenSource? _pending;
 
     internal QuickPanel(Window host, Preferences settings, Action close,
-        Action<string, HWND, InfoBarSeverity> notifyListResult)
+        Action<string, HWND, InfoBarSeverity> notify)
     {
         _host = host;
         _close = close;
-        _notifyListResult = notifyListResult;
+        _notify = notify;
         InitializeComponent();
         _settings = settings;
         _fields = new SizeFields(0, 0, AddSteps);
@@ -246,19 +246,23 @@ public sealed partial class QuickPanel : UserControl, IDisposable
                     }
                     else if (!success)
                     {
-                        ShowHint("未能调整到指定尺寸，请检查窗口限制或应用权限。");
+                        CloseWithNotice("未能调整到指定尺寸，请检查窗口限制或应用权限。", InfoBarSeverity.Warning);
                     }
-                    else if (saveRule && (rules != _settings.Rules || !ReferenceEquals(existing, FindRule())))
+                    else if (!saveRule)
                     {
-                        ShowHint("尺寸已应用，但规则已更改，请重新保存。");
+                        _close();
                     }
-                    else if (saveRule && !SaveRule(preset, existing))
+                    else if (rules != _settings.Rules || !ReferenceEquals(existing, FindRule()))
                     {
-                        ShowHint($"尺寸已应用，但规则未保存。{_settings.Error}");
+                        CloseWithNotice("尺寸已应用，但规则已更改，请重新保存。", InfoBarSeverity.Warning);
+                    }
+                    else if (SaveRule(preset, existing))
+                    {
+                        CloseWithNotice("尺寸已应用并保存为窗口规则。", InfoBarSeverity.Success);
                     }
                     else
                     {
-                        _close();
+                        CloseWithNotice($"尺寸已应用，但规则未保存。{_settings.Error}", InfoBarSeverity.Warning);
                     }
                 }
             }
@@ -282,23 +286,25 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         var (list, name) = ReferenceEquals(sender, AddToWhitelist)
             ? (_settings.Whitelist, "白名单")
             : (_settings.Blacklist, "黑名单");
-        (string message, InfoBarSeverity severity) result;
         if (list.Any(m => m.Matches(app.Process, app.ClassName, _target.Title)))
         {
-            result = ($"此类窗口已在{name}中。", InfoBarSeverity.Informational);
+            CloseWithNotice($"此类窗口已在{name}中。", InfoBarSeverity.Informational);
         }
         else if (_settings.EditList(list, items => items.Add(app)))
         {
-            result = ($"已加入{name}。", InfoBarSeverity.Success);
+            CloseWithNotice($"已加入{name}。", InfoBarSeverity.Success);
         }
         else
         {
-            result = (_settings.Error!, InfoBarSeverity.Warning);
+            CloseWithNotice(_settings.Error!, InfoBarSeverity.Warning);
         }
+    }
 
+    private void CloseWithNotice(string message, InfoBarSeverity severity)
+    {
         // 关闭面板后仍按原目标窗口所在屏显示结果。
         var target = _target.Handle;
         _close();
-        _notifyListResult(result.message, target, result.severity);
+        _notify(message, target, severity);
     }
 }
