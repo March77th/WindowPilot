@@ -24,6 +24,7 @@ public partial class App : Application
     private bool _quitting;
     private bool _resetting;
     private HWND _panelTarget;
+    private WindowController _controller = null!;
     private WindowMonitor? _monitor;
     private Preferences _preferences = null!;
 
@@ -115,15 +116,9 @@ public partial class App : Application
     private void StartResident()
     {
         _tray = new TrayHost(_instanceName, OpenFromTray, Quit, _preferences);
-        _monitor = new WindowMonitor(new WindowController(_preferences));
-        _monitor.Destroyed += hwnd =>
-        {
-            if (_panelTarget == hwnd)
-            {
-                _panelTarget = default;
-                if (_panel?.Content != null) ReleaseView(_panel);
-            }
-        };
+        _controller = new WindowController(_preferences);
+        _monitor = new WindowMonitor(_controller);
+        _monitor.Destroyed += ClosePanelForTarget;
         _tray.Hotkeys.Pressed += OnShortcut;
         _tray.Hotkeys.Register();
         if (_tray.Hotkeys.Warning != null)
@@ -212,12 +207,26 @@ public partial class App : Application
         return host;
     }
 
+    private void ClosePanelForTarget(HWND hwnd)
+    {
+        if (_panelTarget == hwnd)
+        {
+            _panelTarget = default;
+            if (_panel?.Content != null) ReleaseView(_panel);
+        }
+    }
+
     private void ReleaseView(Window host)
     {
         if (host.Content is QuickPanel panel)
         {
             _panelTarget = default;
             panel.CancelPending();
+        }
+        else if (!_panelTarget.IsNull)
+        {
+            // 设置宿主只隐藏，外部窗口监听不会收到销毁事件。
+            ClosePanelForTarget((HWND)WinRT.Interop.WindowNative.GetWindowHandle(host));
         }
         // 弹出层属于宿主的 XamlRoot，单独卸载页面不会关闭它们。
         foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(host.Content.XamlRoot))
@@ -252,7 +261,7 @@ public partial class App : Application
             ConfigureWindow(_settings, view.Caption);
         }
 
-        view.BringToFront();
+        view.BringToFront(_controller);
     }
 
     private async void OnShortcut(Shortcut action)
@@ -283,7 +292,8 @@ public partial class App : Application
         {
             // 在读取图标和创建面板之前固定目标，重复触发不会改为面板自身。
             _panelTarget = hwnd;
-            var target = await Task.Run(() => WindowCatalog.ReadAsync(hwnd));
+            var settingsWindow = _settings == null ? default : (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_settings);
+            var target = await Task.Run(() => WindowCatalog.ReadAsync(hwnd, settingsWindow));
             if (_panelTarget == hwnd && target is { Exists: true } && WindowController.IsApplication(hwnd, manual: true))
             {
                 if (_panel == null)

@@ -154,26 +154,41 @@ internal sealed class WindowController(Preferences settings)
             }
             else if (rule?.Maximize != true && (maximized ? rule != null : !FullScreen(frame, original)))
             {
-                var options = settings.Centering;
-                Size expected = rule == null ? frame.Visible.Size : new(rule.Width, rule.Height);
-                // 空标题可能是启动画面，明确指定的窗口规则仍然生效。
-                bool center = title.Length > 0 && WindowLayout.ShouldCenter(options, listed, expected, original.Screen.Size);
-                if (center || rule != null)
+                var (target, center, size) = Placement(frame, original, rule, listed, title);
+                if (center || size != null)
                 {
-                    var target = center ? Target(original) : original;
                     if (maximized) await RestoreAsync(hwnd, process, token);
-                    Size? size = rule == null ? null : WindowLayout.Limit(expected, target.Work);
                     await Task.Run(() => Place(hwnd, process, target, center, size, token));
                 }
             }
         }
     }
 
-    internal static void ResizeSettings(HWND hwnd, SizeRule rule)
+    private (MonitorInfo Target, bool Center, Size? Size) Placement(Frame frame, MonitorInfo original,
+        SizeRule? rule, bool listed, string title)
     {
-        var monitor = MonitorAt(Measure(hwnd).Center);
-        var size = WindowLayout.Limit(new(rule.Width, rule.Height), monitor.Work);
-        Place(hwnd, (uint)Environment.ProcessId, monitor, false, size, CancellationToken.None);
+        Size expected = rule == null ? frame.Visible.Size : new(rule.Width, rule.Height);
+        // 空标题可能是启动画面，明确指定的窗口规则仍然生效。
+        bool center = title.Length > 0 && WindowLayout.ShouldCenter(settings.Centering, listed, expected, original.Screen.Size);
+        var target = center ? Target(original) : original;
+        return (target, center, rule == null ? null : WindowLayout.Limit(expected, target.Work));
+    }
+
+    internal void ApplySettings(HWND hwnd, Microsoft.UI.Windowing.OverlappedPresenter presenter)
+    {
+        string title = WindowCatalog.Title(hwnd);
+        var (rule, listed) = MatchWindow(hwnd, Environment.ProcessPath!, title);
+        if (rule?.Maximize == true)
+        {
+            presenter.Maximize();
+        }
+        else
+        {
+            var frame = Measure(hwnd);
+            var (target, center, size) = Placement(frame, MonitorAt(frame.Center), rule, listed, title);
+            if (center || size != null)
+                Place(hwnd, (uint)Environment.ProcessId, target, center, size, CancellationToken.None);
+        }
     }
 
     public static Task<bool> CenterAsync(HWND hwnd)

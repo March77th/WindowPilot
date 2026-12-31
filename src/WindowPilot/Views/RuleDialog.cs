@@ -14,7 +14,7 @@ internal sealed class RuleDialog(FrameworkElement owner, Preferences settings, C
     {
         if (entry == null)
         {
-            var target = await WindowPicker.PickAsync(owner, model.IsRuleEditor);
+            var target = await WindowPicker.PickAsync(owner);
             if (target != null) await EditAsync(target.Match, null, target);
         }
         else await EditAsync(entry.App, entry.Rule, null);

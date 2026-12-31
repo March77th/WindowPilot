@@ -44,7 +44,7 @@ internal static class WindowPicker
         return row;
     }
 
-    public static async Task<WindowTarget?> PickAsync(FrameworkElement owner, bool includeSettings)
+    public static async Task<WindowTarget?> PickAsync(FrameworkElement owner)
     {
         // 加载和刷新前就为列表留出空间，小窗口中为标题和按钮留出余量。
         var size = owner.XamlRoot.Size;
@@ -66,9 +66,8 @@ internal static class WindowPicker
         var dialog = AppDialog.Create(owner, title, list, "选择");
         dialog.IsSecondaryButtonEnabled = false;
         WindowTarget? selected = null;
-        var settingsWindow = includeSettings
-            ? (Windows.Win32.Foundation.HWND)Microsoft.UI.Win32Interop.GetWindowFromWindowId(owner.XamlRoot.ContentIslandEnvironment.AppWindowId)
-            : default;
+        var settingsWindow = (Windows.Win32.Foundation.HWND)Microsoft.UI.Win32Interop.GetWindowFromWindowId(
+            owner.XamlRoot.ContentIslandEnvironment.AppWindowId);
         var refreshCommand = new AsyncRelayCommand(async () =>
         {
             list.Items.Clear();

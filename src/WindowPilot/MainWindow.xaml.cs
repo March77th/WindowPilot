@@ -80,7 +80,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
         }
     }
 
-    internal void BringToFront()
+    internal void BringToFront(WindowController controller)
     {
         bool firstShow = !_host.AppWindow.IsVisible;
         if (firstShow)
@@ -104,16 +104,8 @@ public sealed partial class MainWindow : UserControl, IDisposable
         {
             // 首次激活会应用系统初始位置，之后再恢复用户保存的坐标。
             RestoreBounds();
-            // 设置窗口复用同一宿主，仅在重新显示时应用尺寸规则。
-            var rule = _preferences.FindRule(Path.GetFileName(Environment.ProcessPath!), WindowCatalog.ClassName(hwnd), WindowCatalog.Title(hwnd));
-            if (rule?.Maximize == true)
-            {
-                ((OverlappedPresenter)_host.AppWindow.Presenter).Maximize();
-            }
-            else if (rule != null)
-            {
-                WindowController.ResizeSettings(hwnd, rule);
-            }
+            // 设置宿主复用，仅在重新显示时执行自动布局。
+            controller.ApplySettings(hwnd, (OverlappedPresenter)_host.AppWindow.Presenter);
             _host.AppWindow.Changed += TrackBounds;
         }
         if (!PInvoke.SetForegroundWindow(hwnd))

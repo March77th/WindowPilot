@@ -72,7 +72,7 @@ internal static class WindowCatalog
         List<WindowTarget> results = [];
         foreach (var hwnd in handles)
         {
-            if (await ReadAsync(hwnd, cache, settingsWindow) is WindowTarget target)
+            if (await ReadAsync(hwnd, settingsWindow, cache) is WindowTarget target)
             {
                 results.Add(target);
             }
@@ -80,7 +80,7 @@ internal static class WindowCatalog
         return results;
     }
 
-    public static async Task<WindowTarget?> ReadAsync(HWND hwnd, Dictionary<string, WindowMatch>? cache = null, HWND settingsWindow = default)
+    public static async Task<WindowTarget?> ReadAsync(HWND hwnd, HWND settingsWindow, Dictionary<string, WindowMatch>? cache = null)
     {
         GetWindowThreadProcessId(hwnd, out uint pid);
         WindowTarget? target = null;
