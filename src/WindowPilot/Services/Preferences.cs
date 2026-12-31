@@ -18,8 +18,6 @@ internal enum AppTheme { Light, Dark, System }
 [JsonConverter(typeof(JsonStringEnumConverter<WindowMaterial>))]
 internal enum WindowMaterial { Solid, Mica, Acrylic }
 
-internal record WindowBounds(int X, int Y, double WidthDip, double HeightDip);
-
 internal sealed partial class Preferences
 {
     private readonly string _path = Path.Combine(
@@ -71,7 +69,6 @@ internal sealed partial class Preferences
     }
 
     public string Page { get; set; } = "General";
-    public WindowBounds? Bounds { get; set; }
     public int[] Bindings { get; set; } = Hotkeys.Defaults;
 
     public CenteringOptions Centering { get; private set; } = new();
@@ -223,10 +220,7 @@ internal sealed partial class Preferences
 
         if (local == null)
         {
-            var ui = Group("ui");
-            Bounds = ui?["bounds"]?.Deserialize<WindowBounds>(Json);
-            if (Bounds is { WidthDip: <= 0 } or { HeightDip: <= 0 }) throw new JsonException();
-            Page = Read(ui, "page", Page);
+            Page = Read(Group("ui"), "page", Page);
             Connection = data["webDav"]?.Deserialize<DavConnection>(Json);
         }
 
@@ -282,7 +276,7 @@ internal sealed partial class Preferences
         {
             var document = SharedSettings();
             document["webDav"] = JsonSerializer.SerializeToNode(Connection, Json);
-            document["ui"] = JsonSerializer.SerializeToNode(new { Page, Bounds }, Json);
+            document["ui"] = JsonSerializer.SerializeToNode(new { Page }, Json);
             string json = document.ToJsonString(Json);
             try
             {

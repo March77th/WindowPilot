@@ -174,27 +174,20 @@ internal sealed class WindowController(Preferences settings)
         return (target, center, rule == null ? null : WindowLayout.Limit(expected, target.Work));
     }
 
-    private void RestoreBounds(HWND hwnd)
+    private static void SetDefaultBounds(HWND hwnd)
     {
-        var saved = settings.Bounds;
-        // 主屏原点为 (0, 0)，已有位置按可见左上角选择最近屏。
-        var origin = saved == null ? Point.Empty : new Point(saved.X, saved.Y);
-        var monitor = MonitorFromPoint(origin, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
+        // 以主屏的有效 DPI 换算默认可见尺寸，避免沿用宿主上次所在屏的缩放。
+        var monitor = MonitorFromPoint(Point.Empty, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
         var target = WindowCatalog.Display(monitor);
-        var work = target.Work;
         GetDpiForMonitor(monitor, 0, out uint dpi, out _).ThrowOnFailure();
         double scale = dpi / 96d;
-        int width = (int)Math.Min(Math.Round((saved?.WidthDip ?? 1200) * scale), work.Width);
-        int height = (int)Math.Min(Math.Round((saved?.HeightDip ?? 800) * scale), work.Height);
-        Point? position = saved == null ? null : new Point(
-            Math.Clamp(saved.X, work.Left, work.Right - width),
-            Math.Clamp(saved.Y, work.Top, work.Bottom - height));
-        Place(hwnd, (uint)Environment.ProcessId, target, saved == null, new Size(width, height), CancellationToken.None, position);
+        var size = new Size((int)Math.Round(1200 * scale), (int)Math.Round(800 * scale));
+        Place(hwnd, (uint)Environment.ProcessId, target, true, WindowLayout.Limit(size, target.Work), CancellationToken.None);
     }
 
     internal void ApplySettings(HWND hwnd, Microsoft.UI.Windowing.OverlappedPresenter presenter)
     {
-        RestoreBounds(hwnd);
+        SetDefaultBounds(hwnd);
         string title = WindowCatalog.Title(hwnd);
         var (rule, listed) = MatchWindow(hwnd, Environment.ProcessPath!, title);
         if (rule?.Maximize == true)
@@ -237,8 +230,7 @@ internal sealed class WindowController(Preferences settings)
         return success;
     }
 
-    private static bool Place(HWND hwnd, uint process, MonitorInfo target, bool center, Size? requested, CancellationToken token,
-        Point? position = null)
+    private static bool Place(HWND hwnd, uint process, MonitorInfo target, bool center, Size? requested, CancellationToken token)
     {
         bool success = false;
         var work = target.Work;
@@ -270,7 +262,7 @@ internal sealed class WindowController(Preferences settings)
             }
             if (reached && Usable(hwnd, process, token))
             {
-                var point = position ?? WindowLayout.Position(work, frame.Visible, center);
+                var point = WindowLayout.Position(work, frame.Visible, center);
                 int x = point.X + frame.Outer.X - frame.Visible.X;
                 int y = point.Y + frame.Outer.Y - frame.Visible.Y;
                 success = SetWindowPos(hwnd, default, x, y, 0, 0, flags | SWP_NOSIZE)

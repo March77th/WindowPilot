@@ -38,7 +38,6 @@ public sealed partial class MainWindow : UserControl, IDisposable
     internal void ReleasePage()
     {
         _preferences.Save();
-        _host.AppWindow.Changed -= TrackBounds;
         _host.Activated -= OnActivated;
         PageHost.Content = null;
         Navigation.SelectedItem = null;
@@ -49,18 +48,6 @@ public sealed partial class MainWindow : UserControl, IDisposable
         if (PageHost.Content != null) ReleasePage();
         Navigation.SelectionChanged -= OnSelectionChanged;
         Root.Children.Clear();
-    }
-
-    private void TrackBounds(AppWindow sender, AppWindowChangedEventArgs args)
-    {
-        if ((args.DidPositionChange || args.DidSizeChange) &&
-            sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
-        {
-            var hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host);
-            var visible = WindowController.VisibleBounds(hwnd);
-            double scale = PInvoke.GetDpiForWindow(hwnd) / 96d;
-            _preferences.Bounds = new(visible.X, visible.Y, visible.Width / scale, visible.Height / scale);
-        }
     }
 
     internal void BringToFront(WindowController controller)
@@ -85,9 +72,8 @@ public sealed partial class MainWindow : UserControl, IDisposable
         var hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host);
         if (firstShow)
         {
-            // 首次激活会应用系统初始位置，重新显示后再恢复可见区域并执行自动布局。
+            // 宿主会复用，仅在重新显示时设置默认布局并应用规则。
             controller.ApplySettings(hwnd, (OverlappedPresenter)_host.AppWindow.Presenter);
-            _host.AppWindow.Changed += TrackBounds;
         }
         if (!PInvoke.SetForegroundWindow(hwnd))
         {
