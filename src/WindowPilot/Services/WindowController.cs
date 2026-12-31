@@ -169,6 +169,13 @@ internal sealed class WindowController(Preferences settings)
         }
     }
 
+    internal static void ResizeSettings(HWND hwnd, SizeRule rule)
+    {
+        var monitor = MonitorAt(Measure(hwnd).Center);
+        var size = WindowLayout.Limit(new(rule.Width, rule.Height), monitor.Work);
+        Place(hwnd, (uint)Environment.ProcessId, monitor, false, size, CancellationToken.None);
+    }
+
     public static Task<bool> CenterAsync(HWND hwnd)
     {
         GetWindowThreadProcessId(hwnd, out var process);

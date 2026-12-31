@@ -99,13 +99,23 @@ public sealed partial class MainWindow : UserControl, IDisposable
         }
 
         _host.Activate();
+        var hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host);
         if (firstShow)
         {
             // 首次激活会应用系统初始位置，之后再恢复用户保存的坐标。
             RestoreBounds();
+            // 设置窗口复用同一宿主，仅在重新显示时应用尺寸规则。
+            var rule = _preferences.FindRule(Path.GetFileName(Environment.ProcessPath!), WindowCatalog.ClassName(hwnd), WindowCatalog.Title(hwnd));
+            if (rule?.Maximize == true)
+            {
+                ((OverlappedPresenter)_host.AppWindow.Presenter).Maximize();
+            }
+            else if (rule != null)
+            {
+                WindowController.ResizeSettings(hwnd, rule);
+            }
             _host.AppWindow.Changed += TrackBounds;
         }
-        var hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host);
         if (!PInvoke.SetForegroundWindow(hwnd))
         {
             // 后台启动没有前台权限时，通过任务栏提醒用户。

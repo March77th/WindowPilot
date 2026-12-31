@@ -56,13 +56,13 @@ internal static class WindowCatalog
     }
 
     // 先枚举句柄，再读取程序元数据，避免在枚举回调内等待文件系统。
-    public static async Task<List<WindowTarget>> ListAsync()
+    public static async Task<List<WindowTarget>> ListAsync(HWND settingsWindow)
     {
         List<HWND> handles = [];
         EnumWindows((hwnd, _) =>
         {
             GetWindowThreadProcessId(hwnd, out var pid);
-            if (pid != Environment.ProcessId && IsWindowVisible(hwnd) && WindowController.IsApplication(hwnd))
+            if ((pid != Environment.ProcessId || hwnd == settingsWindow) && IsWindowVisible(hwnd) && WindowController.IsApplication(hwnd))
             {
                 handles.Add(hwnd);
             }
@@ -72,7 +72,7 @@ internal static class WindowCatalog
         List<WindowTarget> results = [];
         foreach (var hwnd in handles)
         {
-            if (await ReadAsync(hwnd, cache) is WindowTarget target)
+            if (await ReadAsync(hwnd, cache, settingsWindow) is WindowTarget target)
             {
                 results.Add(target);
             }
@@ -80,11 +80,11 @@ internal static class WindowCatalog
         return results;
     }
 
-    public static async Task<WindowTarget?> ReadAsync(HWND hwnd, Dictionary<string, WindowMatch>? cache = null)
+    public static async Task<WindowTarget?> ReadAsync(HWND hwnd, Dictionary<string, WindowMatch>? cache = null, HWND settingsWindow = default)
     {
         GetWindowThreadProcessId(hwnd, out uint pid);
         WindowTarget? target = null;
-        if (pid != Environment.ProcessId && WindowController.ProcessPath(pid) is string path)
+        if ((pid != Environment.ProcessId || hwnd == settingsWindow) && WindowController.ProcessPath(pid) is string path)
         {
             string title = Title(hwnd);
             string className = ClassName(hwnd);
