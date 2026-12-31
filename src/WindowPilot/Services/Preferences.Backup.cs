@@ -57,6 +57,8 @@ internal sealed partial class Preferences
 
     private void SetGroups(Preferences source)
     {
+        Theme = source.Theme;
+        Material = source.Material;
         Centering = source.Centering;
         Blacklist = source.Blacklist;
         Whitelist = source.Whitelist;
@@ -86,6 +88,8 @@ internal sealed partial class Preferences
         SetGroups(next);
         if (keys.Apply(next.Bindings))
         {
+            if (Theme != previous.Theme) ThemeChanged?.Invoke();
+            if (Material != previous.Material) MaterialChanged?.Invoke();
             EntriesChanged?.Invoke();
             PresetsChanged?.Invoke();
         }

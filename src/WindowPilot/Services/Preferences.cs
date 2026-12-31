@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using WindowPilot.Core;
 using WindowPilot.Interop;
 
@@ -10,6 +11,12 @@ internal sealed record Preset(int Width, int Height)
 {
     public override string ToString() => $"{Width} × {Height}";
 }
+
+[JsonConverter(typeof(JsonStringEnumConverter<AppTheme>))]
+internal enum AppTheme { Light, Dark, System }
+
+[JsonConverter(typeof(JsonStringEnumConverter<WindowMaterial>))]
+internal enum WindowMaterial { Acrylic, Mica, Solid }
 
 internal record WindowBounds(int X, int Y, double WidthDip, double HeightDip);
 
@@ -43,6 +50,26 @@ internal sealed partial class Preferences
     public bool FirstLaunch { get; private set; }
     public string? RecoveredFile { get; private set; }
     public string? Error { get; private set; }
+    public AppTheme Theme { get; private set; }
+    public event Action? ThemeChanged;
+
+    public void ChangeTheme(AppTheme value)
+    {
+        var previous = Theme;
+        if (Change(previous, value, theme => Theme = theme) != previous)
+            ThemeChanged?.Invoke();
+    }
+
+    public WindowMaterial Material { get; set; }
+    public event Action? MaterialChanged;
+
+    public void ChangeMaterial(WindowMaterial value)
+    {
+        var previous = Material;
+        if (Change(previous, value, material => Material = material) != previous)
+            MaterialChanged?.Invoke();
+    }
+
     public string Page { get; set; } = "General";
     public WindowBounds? Bounds { get; set; }
     public int[] Bindings { get; set; } = Hotkeys.Defaults;
@@ -217,6 +244,11 @@ internal sealed partial class Preferences
         Bindings = Read(data, "hotkeys", current.Bindings);
         AutoStart = Read(machine, "autoStart", current.AutoStart);
         Display = Read(machine, "display", current.Display);
+        // 预览版已移除的材质按默认值读取，保留其余配置。
+        if (data["material"]?.ToString() == "MicaAlt") data["material"] = nameof(WindowMaterial.Acrylic);
+        Theme = Read(data, "theme", current.Theme);
+        Material = Read(data, "material", current.Material);
+        if (!Enum.IsDefined(Theme) || !Enum.IsDefined(Material)) throw new JsonException();
         CenterAfterResize = Read(Group("panel"), "centerAfterResize", current.CenterAfterResize);
 
         if (local != null && !found) throw new JsonException();
@@ -238,7 +270,7 @@ internal sealed partial class Preferences
     // 本地和备份共用这些字段，本机界面和连接信息只在 Save 中追加。
     private JsonObject SharedSettings() => JsonSerializer.SerializeToNode(new
     {
-        Centering, Blacklist, Whitelist, Rules, Presets,
+        Theme, Material, Centering, Blacklist, Whitelist, Rules, Presets,
         panel = new { CenterAfterResize },
         hotkeys = Bindings,
         machine = new { AutoStart, Display }

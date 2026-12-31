@@ -3,43 +3,46 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer x:Name="Root" Language="zh-CN" PreviewKeyDown="OnKey">
-        <StackPanel x:Name="PanelContent" Padding="20,16" Spacing="12" IsTabStop="True" UseSystemFocusVisuals="False">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <ContentControl x:Name="Identity" VerticalContentAlignment="Center" />
-                <Button Grid.Column="1" ToolTipService.ToolTip="窗口信息">
-                    <FontIcon Glyph="&#xE946;" FontSize="16" />
-                    <Button.Flyout>
-                        <Flyout>
-                            <StackPanel Spacing="8" MaxWidth="330">
-                                <TextBlock Text="进程名" Style="{StaticResource CaptionTextBlockStyle}" />
-                                <Button x:Name="Process" Click="Copy" ToolTipService.ToolTip="复制进程名" />
-                                <TextBlock Text="窗口类名" Style="{StaticResource CaptionTextBlockStyle}" />
-                                <Button x:Name="ClassName" Click="Copy" ToolTipService.ToolTip="复制窗口类名" />
-                                <TextBlock x:Name="CopyHint" Text="单击上方内容即可复制" />
-                            </StackPanel>
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-            </Grid>
-            <StackPanel x:Name="PresetSection" Spacing="8">
-                <TextBlock Text="常用尺寸" FontWeight="SemiBold" />
-                <controls:UniformGrid x:Name="Presets" Columns="3" ColumnSpacing="8" RowSpacing="8" />
-            </StackPanel>
-            <StackPanel Spacing="8">
-                <TextBlock Text="自定义尺寸" FontWeight="SemiBold" />
-                <Grid x:Name="Input" />
-            </StackPanel>
-            <StackPanel Spacing="8">
-                <TextBlock Text="操作" FontWeight="SemiBold" />
-                <Button x:Name="AddToList" Click="AddMatch" HorizontalAlignment="Stretch" />
-                <TextBlock x:Name="Hint" TextWrapping="Wrap" Visibility="Collapsed" />
-                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                    <Button x:Name="ApplyAndSave" Content="应用并保存" Click="Apply" HorizontalAlignment="Stretch"
-                            ToolTipService.ToolTip="应用当前尺寸并保存为窗口规则" />
-                    <Button Grid.Column="1" Content="应用" Click="Apply" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+    <Grid RowDefinitions="Auto,*" Language="zh-CN">
+        <TitleBar x:Name="Caption" x:FieldModifier="public" />
+        <ScrollViewer Grid.Row="1" x:Name="Root" PreviewKeyDown="OnKey">
+            <StackPanel x:Name="PanelContent" Padding="20,16" Spacing="12" IsTabStop="True" UseSystemFocusVisuals="False">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <ContentControl x:Name="Identity" VerticalContentAlignment="Center" />
+                    <Button Grid.Column="1" ToolTipService.ToolTip="窗口信息">
+                        <FontIcon Glyph="&#xE946;" FontSize="16" />
+                        <Button.Flyout>
+                            <Flyout>
+                                <StackPanel Spacing="8" MaxWidth="330">
+                                    <TextBlock Text="进程名" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    <Button x:Name="Process" Click="Copy" ToolTipService.ToolTip="复制进程名" />
+                                    <TextBlock Text="窗口类名" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    <Button x:Name="ClassName" Click="Copy" ToolTipService.ToolTip="复制窗口类名" />
+                                    <TextBlock x:Name="CopyHint" Text="单击上方内容即可复制" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                 </Grid>
+                <StackPanel x:Name="PresetSection" Spacing="8">
+                    <TextBlock Text="常用尺寸" FontWeight="SemiBold" />
+                    <controls:UniformGrid x:Name="Presets" Columns="3" ColumnSpacing="8" RowSpacing="8" />
+                </StackPanel>
+                <StackPanel Spacing="8">
+                    <TextBlock Text="自定义尺寸" FontWeight="SemiBold" />
+                    <Grid x:Name="Input" />
+                </StackPanel>
+                <StackPanel Spacing="8">
+                    <TextBlock Text="操作" FontWeight="SemiBold" />
+                    <Button x:Name="AddToList" Click="AddMatch" HorizontalAlignment="Stretch" />
+                    <TextBlock x:Name="Hint" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button x:Name="ApplyAndSave" Content="应用并保存" Click="Apply" HorizontalAlignment="Stretch"
+                                ToolTipService.ToolTip="应用当前尺寸并保存为窗口规则" />
+                        <Button Grid.Column="1" Content="应用" Click="Apply" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+                    </Grid>
+                </StackPanel>
             </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

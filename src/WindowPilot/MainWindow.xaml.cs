@@ -171,6 +171,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
             PageHost.Content = _preferences.Page switch
             {
                 "General" => new GeneralPage(_preferences, UpdateWarning),
+                "Appearance" => new AppearancePage(_preferences, UpdateWarning),
                 "Centering" => new CenteringPage(_preferences, UpdateWarning),
                 "Rules" => new CenteringPage(_preferences, UpdateWarning, rules: true),
                 "Panel" => new PanelPage(_preferences, UpdateWarning),

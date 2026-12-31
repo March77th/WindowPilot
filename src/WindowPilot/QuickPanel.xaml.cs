@@ -98,7 +98,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         int frameWidth = window.Size.Width - window.ClientSize.Width;
         int frameHeight = window.Size.Height - window.ClientSize.Height;
         PanelContent.Measure(new Windows.Foundation.Size((width - frameWidth) / scale, double.PositiveInfinity));
-        double contentHeight = PanelContent.DesiredSize.Height;
+        double contentHeight = Caption.ActualHeight + PanelContent.DesiredSize.Height;
         const int maxPresetRows = 5;
         int rows = Presets.RowDefinitions.Count;
         if (PresetSection.Visibility == Visibility.Visible && rows > maxPresetRows)

@@ -86,6 +86,16 @@ public partial class App : Application
         else if (error != 183) // ERROR_ALREADY_EXISTS
         {
             _preferences = Preferences.Load();
+            _preferences.ThemeChanged += () =>
+            {
+                if (_settings != null) ApplyTheme(_settings);
+                if (_panel != null) ApplyTheme(_panel);
+            };
+            _preferences.MaterialChanged += () =>
+            {
+                if (_settings != null) ApplyMaterial(_settings);
+                if (_panel != null) ApplyMaterial(_panel);
+            };
             bool previous = _preferences.AutoStart;
             _preferences.RefreshLogin();
             _preferences.LoginWarning ??= startupError;
@@ -128,10 +138,66 @@ public partial class App : Application
         _notice.Show(message, target.IsNull ? PInvoke.GetForegroundWindow() : target);
     }
 
+    private void ApplyMaterial(Window host)
+    {
+        // 纯色底板随窗口主题变化，避免系统浅色时深色窗口露出白底。
+        var root = (Grid)((UserControl)host.Content).Content;
+        root.Style = _preferences.Material == WindowMaterial.Solid ? (Style)Resources["SolidWindowStyle"] : null;
+        host.SystemBackdrop = _preferences.Material switch
+        {
+            WindowMaterial.Acrylic => new DesktopAcrylicBackdrop(),
+            WindowMaterial.Mica => new MicaBackdrop(),
+            WindowMaterial.Solid => null,
+            _ => throw new InvalidOperationException()
+        };
+    }
+
+    private void ApplyTheme(Window host)
+    {
+        // Default 由 WinUI 跟随 Windows 应用模式。
+        ((FrameworkElement)host.Content).RequestedTheme = _preferences.Theme switch
+        {
+            AppTheme.Light => ElementTheme.Light,
+            AppTheme.Dark => ElementTheme.Dark,
+            AppTheme.System => ElementTheme.Default,
+            _ => throw new InvalidOperationException()
+        };
+    }
+
+    private static void UpdateCaptionButtons(Window host, ElementTheme theme)
+    {
+        var buttons = host.AppWindow.TitleBar;
+        var color = theme == ElementTheme.Dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+        buttons.ButtonForegroundColor = buttons.ButtonHoverForegroundColor = buttons.ButtonPressedForegroundColor = color;
+        color.A = 128;
+        buttons.ButtonInactiveForegroundColor = color;
+        color.A = 24;
+        buttons.ButtonHoverBackgroundColor = color;
+        color.A = 16;
+        buttons.ButtonPressedBackgroundColor = color;
+    }
+
+    private void ConfigureWindow(Window host, TitleBar bar)
+    {
+        ApplyTheme(host);
+        ApplyMaterial(host);
+        bar.ActualThemeChanged += (_, _) => UpdateCaptionButtons(host, bar.ActualTheme);
+        UpdateCaptionButtons(host, bar.ActualTheme);
+        bar.Title = host.Title;
+        bar.IconSource = new BitmapIconSource
+        {
+            UriSource = new Uri("ms-appx:///Assets/AppIcon.ico"),
+            ShowAsMonochrome = false
+        };
+        host.SetTitleBar(bar);
+    }
+
     // 复用合成宿主，避免每次创建 WinUI 窗口都留下新的 Composition 句柄。
     private Window CreateHost(string title)
     {
-        var host = new Window { Title = title, SystemBackdrop = new MicaBackdrop() };
+        var host = new Window { Title = title, ExtendsContentIntoTitleBar = true };
+        host.AppWindow.TitleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+        host.AppWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
         host.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         host.AppWindow.Closing += (_, args) =>
         {
@@ -183,6 +249,7 @@ public partial class App : Application
         {
             view = new MainWindow(_settings, _preferences, _tray!.Hotkeys);
             _settings.Content = view;
+            ConfigureWindow(_settings, view.Caption);
         }
 
         view.BringToFront();
@@ -222,7 +289,9 @@ public partial class App : Application
                 if (_panel == null)
                 {
                     _panel = CreateHost("快捷面板");
-                    _panel.Content = new QuickPanel(_panel, _preferences, () => ReleaseView(_panel));
+                    var panel = new QuickPanel(_panel, _preferences, () => ReleaseView(_panel));
+                    _panel.Content = panel;
+                    ConfigureWindow(_panel, panel.Caption);
                 }
                 ((QuickPanel)_panel.Content).ShowAtTarget(target);
             }
