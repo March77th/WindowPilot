@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel Spacing="12">
         <controls:SettingsCard Header="调整后居中"
-                               Description="仅用于快捷尺寸面板的手动调整">
+                               Description="仅用于快捷面板的手动调整">
             <ToggleSwitch x:Name="Center" />
         </controls:SettingsCard>
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">

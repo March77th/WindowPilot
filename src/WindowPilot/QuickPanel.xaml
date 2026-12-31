@@ -36,7 +36,7 @@
                 <TextBlock x:Name="Hint" TextWrapping="Wrap" Visibility="Collapsed" />
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                     <Button x:Name="ApplyAndSave" Content="应用并保存" Click="Apply" HorizontalAlignment="Stretch"
-                            ToolTipService.ToolTip="应用当前尺寸并保存为窗口尺寸规则" />
+                            ToolTipService.ToolTip="应用当前尺寸并保存为窗口规则" />
                     <Button Grid.Column="1" Content="应用" Click="Apply" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
                 </Grid>
             </StackPanel>

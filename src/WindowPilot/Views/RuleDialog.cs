@@ -81,7 +81,7 @@ internal sealed class RuleDialog(FrameworkElement owner, Preferences settings, C
         });
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         content.Children.Add(error);
-        var dialog = AppDialog.Create(owner, model.IsRuleEditor ? "窗口尺寸规则" : "名单设置", content, "保存");
+        var dialog = AppDialog.Create(owner, model.IsRuleEditor ? "窗口规则" : "名单设置", content, "保存");
         AppDialog.ConfigureEditor(dialog, 400, model.IsRuleEditor ? 560 : 480);
         WindowMatch updated = app;
         dialog.SecondaryButtonClick += (_, args) =>

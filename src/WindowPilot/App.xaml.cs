@@ -221,7 +221,7 @@ public partial class App : Application
             {
                 if (_panel == null)
                 {
-                    _panel = CreateHost("快捷尺寸面板");
+                    _panel = CreateHost("快捷面板");
                     _panel.Content = new QuickPanel(_panel, _preferences, () => ReleaseView(_panel));
                 }
                 ((QuickPanel)_panel.Content).ShowAtTarget(target);

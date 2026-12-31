@@ -11,7 +11,7 @@ internal sealed class Hotkeys(HWND hwnd, Preferences settings) : IDisposable
 {
     // 高字节为 MOD_*，低字节为虚拟键码。相同组合复用注册 ID，允许批量交换。
     public static int[] Defaults => [0x1C0, 0x131];
-    public static readonly string[] Labels = ["当前窗口居中", "快捷尺寸面板"];
+    public static readonly string[] Labels = ["当前窗口居中", "快捷面板"];
     private readonly int[] _active = new int[Labels.Length];
     public string? Warning { get; private set; }
     public int[] Current => settings.Bindings;

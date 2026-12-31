@@ -128,8 +128,8 @@ public sealed partial class MainWindow : UserControl, IDisposable
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
-                Title = "重置用户数据？",
-                Content = "将保留开机自启设置，其他设置恢复默认。窗口规则、名单、快捷键、尺寸预设及 WebDAV 连接和凭据将被清除。已导出的文件和云端备份会保留。\n\nWindowPilot 将自动重启并打开常规设置。此操作无法撤销。",
+                Title = "确认重置？",
+                Content = "将保留开机自启设置，其他设置恢复默认。窗口规则、名单、快捷键、尺寸预设及 WebDAV 连接和凭据将被清除。已导出的文件和云端备份会保留。\n\nWindowPilot 将自动重启并打开“常规”页。此操作无法撤销。",
                 PrimaryButtonText = "确认重置", CloseButtonText = "取消",
                 DefaultButton = ContentDialogButton.Close
             };
@@ -167,13 +167,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
                 UpdateWarning();
             }
             _preferences.Page = (string)item.Tag;
-            PageTitle.Text = _preferences.Page switch
-            {
-                "General" => "常规设置",
-                "Rules" => "窗口尺寸规则",
-                "Panel" => "快捷尺寸面板",
-                _ => (string)item.Content
-            };
+            PageTitle.Text = (string)item.Content;
             PageHost.Content = _preferences.Page switch
             {
                 "General" => new GeneralPage(_preferences, UpdateWarning),

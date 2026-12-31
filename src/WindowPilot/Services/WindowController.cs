@@ -156,7 +156,7 @@ internal sealed class WindowController(Preferences settings)
             {
                 var options = settings.Centering;
                 Size expected = rule == null ? frame.Visible.Size : new(rule.Width, rule.Height);
-                // 空标题可能是启动画面，明确指定的尺寸规则仍然生效。
+                // 空标题可能是启动画面，明确指定的窗口规则仍然生效。
                 bool center = title.Length > 0 && WindowLayout.ShouldCenter(options, listed, expected, original.Screen.Size);
                 if (center || rule != null)
                 {

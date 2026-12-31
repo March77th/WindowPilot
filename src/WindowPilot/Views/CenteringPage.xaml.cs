@@ -24,7 +24,7 @@ public sealed partial class CenteringPage : Page
         {
             Options.Visibility = Mode.Visibility = Visibility.Collapsed;
             AddButton.Content = "添加规则";
-            Empty.Text = "暂无尺寸规则";
+            Empty.Text = "暂无窗口规则";
         }
         else
         {

@@ -231,7 +231,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
             bool confirmed = true;
             if (existing != null)
             {
-                var dialog = AppDialog.Create(Root, "更新已有尺寸规则？",
+                var dialog = AppDialog.Create(Root, "更新已有窗口规则？",
                     $"应用 {preset.Width} × {preset.Height} 并更新规则，保留原备注和启用状态。", "应用并更新");
                 confirmed = await dialog.ShowAsync() == ContentDialogResult.Secondary;
             }

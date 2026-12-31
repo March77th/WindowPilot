@@ -108,7 +108,7 @@ begin
     if not Exec(ExpandConstant('{app}\WindowPilot.exe'), '--install-startup',
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
       if WizardSilent then Log('开机自启设置失败。')
-      else MsgBox('开机自启设置失败。请在 WindowPilot 常规设置中重新开启。', mbError, MB_OK);
+      else MsgBox('开机自启设置失败。请在 WindowPilot 的“常规”页中重新开启。', mbError, MB_OK);
   end;
 end;
 
