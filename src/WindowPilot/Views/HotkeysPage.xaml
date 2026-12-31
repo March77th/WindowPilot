@@ -19,6 +19,6 @@
                 <Button Content="清除" CommandParameter="1" Command="{x:Bind Model.ClearCommand}" />
             </StackPanel>
         </controls:SettingsCard>
-        <Button Content="恢复默认快捷键" Command="{x:Bind Model.ResetCommand}" HorizontalAlignment="Right" />
+        <Button Content="恢复默认快捷键" Click="ConfirmReset" HorizontalAlignment="Right" />
     </StackPanel>
 </Page>

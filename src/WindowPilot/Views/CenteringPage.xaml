@@ -74,7 +74,7 @@
                                                                   Loaded="OnSwitchLoaded" Toggled="ToggleRule" />
                                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                                         <Button Content="编辑" Command="{x:Bind Model.EditEntryCommand}" CommandParameter="{x:Bind}" />
-                                                        <Button Content="删除" Command="{x:Bind Model.DeleteCommand}" CommandParameter="{x:Bind}" />
+                                                        <Button Content="删除" Click="ConfirmDelete" />
                                                     </StackPanel>
                                                 </StackPanel>
                                             </Grid>

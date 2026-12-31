@@ -19,6 +19,9 @@ public sealed partial class HotkeysPage : Page
         Unloaded += (_, _) => EndRecording();
     }
 
+    private void ConfirmReset(object sender, RoutedEventArgs args) =>
+        ConfirmFlyout.Show((Button)sender, "确定要恢复默认快捷键吗？", "恢复", Model.ResetCommand);
+
     private void Record(object sender, RoutedEventArgs args)
     {
         ((Button)sender).Focus(FocusState.Programmatic);

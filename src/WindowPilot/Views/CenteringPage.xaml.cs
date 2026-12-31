@@ -41,6 +41,13 @@ public sealed partial class CenteringPage : Page
 
     private Task EditEntryAsync(WindowEntry? entry) => new RuleDialog(this, _settings, Model).ShowAsync(entry);
 
+    private void ConfirmDelete(object sender, RoutedEventArgs args)
+    {
+        var button = (Button)sender;
+        var message = Model.IsRuleEditor ? "确定要删除此规则吗？" : "确定要删除此项吗？";
+        ConfirmFlyout.Show(button, message, "删除", Model.DeleteCommand, button.DataContext);
+    }
+
     private void ConfigureCentering()
     {
         var options = _settings.Centering;

@@ -23,6 +23,12 @@ public sealed partial class PanelPage : Page
         };
     }
 
+    private void ConfirmDelete(object sender, RoutedEventArgs args)
+    {
+        var button = (Button)sender;
+        ConfirmFlyout.Show(button, "确定要删除此尺寸吗？", "删除", Model.DeleteCommand, button.DataContext);
+    }
+
     private void Reordered(ListViewBase sender, DragItemsCompletedEventArgs args) => Model.SavePresets();
 
     private async Task<Preset?> EditAsync(Preset? original)
