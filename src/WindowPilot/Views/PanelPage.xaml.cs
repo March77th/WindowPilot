@@ -62,7 +62,7 @@ public sealed partial class PanelPage : Page
         content.Children.Add(new StackPanel { Spacing = 8, Children = { locked, ratio } });
         content.Children.Add(error);
         var dialog = AppDialog.Create(this, original == null ? "添加常用尺寸" : "编辑常用尺寸", content, "保存");
-        AppDialog.ConfigureEditor(dialog, 360, 400);
+        AppDialog.ConfigureEditor(dialog, 400, 400);
         dialog.SecondaryButtonClick += (_, e) =>
         {
             var value = new Preset(fields.PixelWidth, fields.PixelHeight);

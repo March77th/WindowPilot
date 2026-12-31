@@ -92,7 +92,7 @@ public sealed partial class QuickPanel : UserControl, IDisposable
     {
         var work = WindowController.WorkArea(_target.Handle);
         double scale = PInvoke.GetDpiForWindow((HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
-        int width = Math.Min(work.Width, (int)(430 * scale));
+        int width = Math.Min(work.Width, (int)(440 * scale));
         // 按内容实测高度加上标题栏和边框，避免固定估算值留下底部空白。
         var window = _host.AppWindow;
         int frameWidth = window.Size.Width - window.ClientSize.Width;
