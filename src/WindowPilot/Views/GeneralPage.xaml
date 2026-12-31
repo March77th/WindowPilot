@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel Spacing="12">
         <controls:SettingsCard Header="开机自启"
-                               Description="所有管理员账户登录 Windows 时自动启动 WindowPilot">
+                               Description="登录 Windows 时自动启动 WindowPilot">
             <controls:SettingsCard.HeaderIcon>
                 <FontIcon Glyph="&#xE7E8;" />
             </controls:SettingsCard.HeaderIcon>
