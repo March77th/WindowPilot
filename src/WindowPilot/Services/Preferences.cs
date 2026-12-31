@@ -16,7 +16,7 @@ internal sealed record Preset(int Width, int Height)
 internal enum AppTheme { Light, Dark, System }
 
 [JsonConverter(typeof(JsonStringEnumConverter<WindowMaterial>))]
-internal enum WindowMaterial { Acrylic, Mica, Solid }
+internal enum WindowMaterial { Solid, Mica, Acrylic }
 
 internal record WindowBounds(int X, int Y, double WidthDip, double HeightDip);
 
@@ -60,7 +60,7 @@ internal sealed partial class Preferences
             ThemeChanged?.Invoke();
     }
 
-    public WindowMaterial Material { get; set; }
+    public WindowMaterial Material { get; set; } = WindowMaterial.Acrylic;
     public event Action? MaterialChanged;
 
     public void ChangeMaterial(WindowMaterial value)

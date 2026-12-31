@@ -18,11 +18,11 @@
             <controls:SettingsCard.HeaderIcon>
                 <FontIcon Glyph="&#xE81E;" />
             </controls:SettingsCard.HeaderIcon>
-            <ComboBox x:Name="Material" MinWidth="180">
-                <ComboBoxItem Content="亚克力" />
-                <ComboBoxItem Content="云母" />
-                <ComboBoxItem Content="纯色" />
-            </ComboBox>
+            <controls:Segmented x:Name="Material" VerticalAlignment="Center">
+                <controls:SegmentedItem Content="纯色" />
+                <controls:SegmentedItem Content="云母" />
+                <controls:SegmentedItem Content="亚克力" />
+            </controls:Segmented>
         </controls:SettingsCard>
     </StackPanel>
 </Page>

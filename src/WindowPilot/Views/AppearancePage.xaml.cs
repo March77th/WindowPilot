@@ -17,11 +17,11 @@ public sealed partial class AppearancePage : Page
         });
 
         Material.SelectedIndex = (int)preferences.Material;
-        Material.SelectionChanged += (_, _) =>
+        Material.OnChoiceChanged(() =>
         {
             preferences.ChangeMaterial((WindowMaterial)Material.SelectedIndex);
             Material.SelectedIndex = (int)preferences.Material;
             updateWarning();
-        };
+        });
     }
 }
