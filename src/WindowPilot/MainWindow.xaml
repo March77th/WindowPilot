@@ -20,7 +20,6 @@
                         <FontIcon Glyph="&#xE790;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItemHeader Content="窗口管理" />
                 <NavigationViewItem Content="自动居中" Tag="Centering">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE81E;" />
@@ -28,7 +27,6 @@
                 </NavigationViewItem>
                 <NavigationViewItem Content="窗口规则" Tag="Rules" Icon="FullScreen" />
                 <NavigationViewItem Content="快捷面板" Tag="Panel" Icon="AllApps" />
-                <NavigationViewItemHeader Content="其他" />
                 <NavigationViewItem Content="快捷键" Tag="Hotkeys" Icon="Keyboard" />
                 <NavigationViewItem Content="备份与同步" Tag="Backup" Icon="Sync" />
             </NavigationView.MenuItems>
