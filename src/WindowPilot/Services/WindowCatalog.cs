@@ -13,7 +13,7 @@ namespace WindowPilot.Services;
 internal sealed record WindowTarget(HWND Handle, uint ProcessId, string Title, WindowMatch Match)
 {
     // 列表打开后目标可能关闭，添加规则时沿用枚举时的尺寸。
-    public System.Drawing.Size Size { get; } = WindowController.VisibleSize(Handle);
+    public System.Drawing.Size Size { get; } = WindowController.VisibleBounds(Handle).Size;
 
     public bool Exists => GetWindowThreadProcessId(Handle, out uint pid) != 0 && pid == ProcessId
         && WindowCatalog.ClassName(Handle) == Match.ClassName;

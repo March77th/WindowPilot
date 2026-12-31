@@ -3,10 +3,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Win32;
 using Windows.Win32.Foundation;
-using Windows.Win32.Graphics.Gdi;
 using WindowPilot.Services;
 using WindowPilot.Views;
-using Windows.Graphics;
 
 namespace WindowPilot;
 
@@ -53,30 +51,15 @@ public sealed partial class MainWindow : UserControl, IDisposable
         Root.Children.Clear();
     }
 
-    private void RestoreBounds()
-    {
-        var saved = _preferences.Bounds;
-        var screen = saved == null ? DisplayArea.Primary :
-            DisplayArea.GetFromPoint(new PointInt32(saved.X, saved.Y), DisplayAreaFallback.Nearest);
-        var area = screen.WorkArea;
-        // 宿主可能仍在另一块屏幕上，按目标屏的有效 DPI 恢复外框尺寸。
-        PInvoke.GetDpiForMonitor((HMONITOR)Microsoft.UI.Win32Interop.GetMonitorFromDisplayId(screen.DisplayId), 0, out uint dpi, out _).ThrowOnFailure();
-        double scale = dpi / 96d;
-        int width = (int)Math.Min(Math.Round((saved?.WidthDip ?? 1200) * scale), area.Width);
-        int height = (int)Math.Min(Math.Round((saved?.HeightDip ?? 800) * scale), area.Height);
-        int x = saved?.X ?? area.X + (area.Width - width) / 2;
-        int y = saved?.Y ?? area.Y + (area.Height - height) / 2;
-        _host.AppWindow.MoveAndResize(new RectInt32(Math.Clamp(x, area.X, area.X + area.Width - width),
-            Math.Clamp(y, area.Y, area.Y + area.Height - height), width, height));
-    }
-
     private void TrackBounds(AppWindow sender, AppWindowChangedEventArgs args)
     {
         if ((args.DidPositionChange || args.DidSizeChange) &&
             sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
         {
-            double scale = PInvoke.GetDpiForWindow((HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host)) / 96d;
-            _preferences.Bounds = new(sender.Position.X, sender.Position.Y, sender.Size.Width / scale, sender.Size.Height / scale);
+            var hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host);
+            var visible = WindowController.VisibleBounds(hwnd);
+            double scale = PInvoke.GetDpiForWindow(hwnd) / 96d;
+            _preferences.Bounds = new(visible.X, visible.Y, visible.Width / scale, visible.Height / scale);
         }
     }
 
@@ -102,9 +85,7 @@ public sealed partial class MainWindow : UserControl, IDisposable
         var hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host);
         if (firstShow)
         {
-            // 首次激活会应用系统初始位置，之后再恢复用户保存的坐标。
-            RestoreBounds();
-            // 设置宿主复用，仅在重新显示时执行自动布局。
+            // 首次激活会应用系统初始位置，重新显示后再恢复可见区域并执行自动布局。
             controller.ApplySettings(hwnd, (OverlappedPresenter)_host.AppWindow.Presenter);
             _host.AppWindow.Changed += TrackBounds;
         }
