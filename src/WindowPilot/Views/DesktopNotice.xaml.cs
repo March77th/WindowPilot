@@ -69,7 +69,7 @@ public sealed partial class DesktopNotice : Window
         Bar.Measure(new(width / scale, double.PositiveInfinity));
         int height = (int)Math.Ceiling(Bar.DesiredSize.Height * scale);
         AppWindow.MoveAndResize(new(area.X + (area.Width - width) / 2,
-            area.Y + area.Height - height - (int)(64 * scale), width, height));
+            area.Y + area.Height - height - (int)(12 * scale), width, height));
         int radius = (int)(24 * scale);
         SetWindowRgn(_hwnd, CreateRoundRectRgn(0, 0, width + 1, height + 1, radius, radius), true);
     }
