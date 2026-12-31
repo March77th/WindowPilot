@@ -238,8 +238,6 @@ internal sealed partial class Preferences
         Bindings = Read(data, "hotkeys", current.Bindings);
         AutoStart = Read(machine, "autoStart", current.AutoStart);
         Display = Read(machine, "display", current.Display);
-        // 预览版已移除的材质按默认值读取，保留其余配置。
-        if (data["material"]?.ToString() == "MicaAlt") data["material"] = nameof(WindowMaterial.Acrylic);
         Theme = Read(data, "theme", current.Theme);
         Material = Read(data, "material", current.Material);
         if (!Enum.IsDefined(Theme) || !Enum.IsDefined(Material)) throw new JsonException();
