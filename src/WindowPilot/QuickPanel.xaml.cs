@@ -104,7 +104,8 @@ public sealed partial class QuickPanel : UserControl, IDisposable
             double rowHeight = (Presets.DesiredSize.Height + Presets.RowSpacing) / rows;
             contentHeight -= (rows - maxPresetRows) * rowHeight;
         }
-        int height = Math.Min(work.Height, frameHeight + (int)Math.Ceiling(contentHeight * scale));
+        // WinUI 在非整数缩放下可能将滚动视口向下取整，预留 1 个物理像素。
+        int height = Math.Min(work.Height, frameHeight + (int)Math.Ceiling(contentHeight * scale) + 1);
         _host.AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2,
             work.Y + (work.Height - height) / 2, width, height));
     }
