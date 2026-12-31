@@ -127,10 +127,10 @@ public partial class App : Application
         }
     }
 
-    private void Notify(string message, HWND target = default)
+    private void Notify(string message, HWND target = default, InfoBarSeverity severity = InfoBarSeverity.Warning)
     {
         _notice ??= new DesktopNotice();
-        _notice.Show(message, target.IsNull ? PInvoke.GetForegroundWindow() : target);
+        _notice.Show(message, target.IsNull ? PInvoke.GetForegroundWindow() : target, severity);
     }
 
     private void ApplyMaterial(Window host)
@@ -299,7 +299,7 @@ public partial class App : Application
                 if (_panel == null)
                 {
                     _panel = CreateHost("快捷面板");
-                    var panel = new QuickPanel(_panel, _preferences, () => ReleaseView(_panel));
+                    var panel = new QuickPanel(_panel, _preferences, () => ReleaseView(_panel), Notify);
                     _panel.Content = panel;
                     ConfigureWindow(_panel, panel.Caption);
                 }

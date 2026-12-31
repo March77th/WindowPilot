@@ -43,7 +43,7 @@ public sealed partial class DesktopNotice : Window
         });
     }
 
-    internal void Show(string message, HWND target)
+    internal void Show(string message, HWND target, InfoBarSeverity severity)
     {
         var display = target.IsNull ? DisplayArea.Primary :
             DisplayArea.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(target), DisplayAreaFallback.Primary);
@@ -52,7 +52,7 @@ public sealed partial class DesktopNotice : Window
         if (_area.X != area.X || _area.Y != area.Y || !Bar.IsLoaded)
             AppWindow.MoveAndResize(new(area.X, area.Y, 1, 1));
         _area = area;
-        Bar.Show(message, InfoBarSeverity.Warning);
+        Bar.Show(message, severity);
         if (Bar.IsLoaded) Position();
         SetLayeredWindowAttributes(_hwnd, default, (byte)_opacity, LAYERED_WINDOW_ATTRIBUTES_FLAGS.LWA_ALPHA);
         AppWindow.Show(false);

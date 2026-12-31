@@ -17,34 +17,33 @@ public sealed partial class QuickPanel : UserControl, IDisposable
 {
     private readonly Window _host;
     private readonly Action _close;
+    private readonly Action<string, HWND, InfoBarSeverity> _notifyListResult;
     private readonly Preferences _settings;
     private WindowTarget _target = null!;
     private readonly SizeFields _fields;
     private CancellationTokenSource? _pending;
 
-    internal QuickPanel(Window host, Preferences settings, Action close)
+    internal QuickPanel(Window host, Preferences settings, Action close,
+        Action<string, HWND, InfoBarSeverity> notifyListResult)
     {
         _host = host;
         _close = close;
+        _notifyListResult = notifyListResult;
         InitializeComponent();
         _settings = settings;
         _fields = new SizeFields(0, 0, AddSteps);
         Input.Children.Add(_fields);
         RenderPresets();
         settings.PresetsChanged += RenderPresets;
-        _host.Activated += OnActivated;
         var presenter = (OverlappedPresenter)_host.AppWindow.Presenter;
         presenter.IsAlwaysOnTop = true;
         presenter.IsMinimizable = presenter.IsMaximizable = presenter.IsResizable = false;
         _host.AppWindow.IsShownInSwitchers = false;
     }
 
-    private void OnActivated(object sender, WindowActivatedEventArgs args) => UpdateListLabel();
-
     public void Dispose()
     {
         _settings.PresetsChanged -= RenderPresets;
-        _host.Activated -= OnActivated;
         Presets.Children.Clear();
     }
 
@@ -70,7 +69,6 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         _fields.WidthBox.Text = size.Width.ToString();
         _fields.HeightBox.Text = size.Height.ToString();
         Root.ChangeView(null, 0, null, true);
-        UpdateListLabel();
         var work = WindowController.WorkArea(_target.Handle);
         // 只有跨屏时才先移动宿主，以便按目标屏的 DPI 测量。
         if (work != WindowController.WorkArea((HWND)WinRT.Interop.WindowNative.GetWindowHandle(_host)))
@@ -110,8 +108,6 @@ public sealed partial class QuickPanel : UserControl, IDisposable
         _host.AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2,
             work.Y + (work.Height - height) / 2, width, height));
     }
-
-    private void UpdateListLabel() => AddToList.Content = _settings.Centering.UseWhitelist ? "加入白名单" : "加入黑名单";
 
     private void RenderPresets()
     {
@@ -188,6 +184,8 @@ public sealed partial class QuickPanel : UserControl, IDisposable
     {
         Hint.Text = message;
         Hint.Visibility = Visibility.Visible;
+        // 提示会增加操作区高度，为下方的应用按钮留出空间。
+        SizeToContent();
     }
 
     private void OnKey(object sender, KeyRoutedEventArgs args)
@@ -281,14 +279,26 @@ public sealed partial class QuickPanel : UserControl, IDisposable
     private void AddMatch(object sender, RoutedEventArgs args)
     {
         var app = _target.Match;
-        var list = _settings.ActiveList;
+        var (list, name) = ReferenceEquals(sender, AddToWhitelist)
+            ? (_settings.Whitelist, "白名单")
+            : (_settings.Blacklist, "黑名单");
+        (string message, InfoBarSeverity severity) result;
         if (list.Any(m => m.Matches(app.Process, app.ClassName, _target.Title)))
         {
-            ShowHint("此类窗口已在名单中。");
+            result = ($"此类窗口已在{name}中。", InfoBarSeverity.Informational);
+        }
+        else if (_settings.EditList(list, items => items.Add(app)))
+        {
+            result = ($"已加入{name}。", InfoBarSeverity.Success);
         }
         else
         {
-            ShowHint(_settings.EditList(list, items => items.Add(app)) ? "已加入名单。" : _settings.Error!);
+            result = (_settings.Error!, InfoBarSeverity.Warning);
         }
+
+        // 关闭面板后仍按原目标窗口所在屏显示结果。
+        var target = _target.Handle;
+        _close();
+        _notifyListResult(result.message, target, result.severity);
     }
 }

@@ -34,7 +34,10 @@
                 </StackPanel>
                 <StackPanel Spacing="8">
                     <TextBlock Text="操作" FontWeight="SemiBold" />
-                    <Button x:Name="AddToList" Click="AddMatch" HorizontalAlignment="Stretch" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button x:Name="AddToWhitelist" Content="加入白名单" Click="AddMatch" HorizontalAlignment="Stretch" />
+                        <Button Grid.Column="1" Content="加入黑名单" Click="AddMatch" HorizontalAlignment="Stretch" />
+                    </Grid>
                     <TextBlock x:Name="Hint" TextWrapping="Wrap" Visibility="Collapsed" />
                     <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                         <Button x:Name="ApplyAndSave" Content="应用并保存" Click="Apply" HorizontalAlignment="Stretch"
