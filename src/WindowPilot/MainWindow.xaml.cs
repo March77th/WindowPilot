@@ -167,7 +167,13 @@ public sealed partial class MainWindow : UserControl, IDisposable
                 UpdateWarning();
             }
             _preferences.Page = (string)item.Tag;
-            PageTitle.Text = (string)item.Content;
+            PageTitle.Text = _preferences.Page switch
+            {
+                "General" => "常规设置",
+                "Rules" => "窗口尺寸规则",
+                "Panel" => "快捷尺寸面板",
+                _ => (string)item.Content
+            };
             PageHost.Content = _preferences.Page switch
             {
                 "General" => new GeneralPage(_preferences, UpdateWarning),

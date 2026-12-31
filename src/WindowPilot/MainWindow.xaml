@@ -13,21 +13,21 @@
                 <TextBlock x:Name="PageTitle" MaxWidth="1000" Style="{StaticResource TitleTextBlockStyle}" />
             </NavigationView.Header>
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="常规设置" Tag="General" Icon="Setting" />
+                <NavigationViewItem Content="常规" Tag="General" Icon="Setting" />
                 <NavigationViewItemHeader Content="窗口管理" />
                 <NavigationViewItem Content="自动居中" Tag="Centering">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE81E;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="窗口尺寸规则" Tag="Rules" Icon="FullScreen" />
-                <NavigationViewItem Content="快捷尺寸面板" Tag="Panel" Icon="AllApps" />
+                <NavigationViewItem Content="窗口规则" Tag="Rules" Icon="FullScreen" />
+                <NavigationViewItem Content="快捷面板" Tag="Panel" Icon="AllApps" />
                 <NavigationViewItemHeader Content="其他" />
                 <NavigationViewItem Content="快捷键" Tag="Hotkeys" Icon="Keyboard" />
                 <NavigationViewItem Content="备份与同步" Tag="Backup" Icon="Sync" />
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
-                <NavigationViewItem x:Name="ResetData" Content="重置用户数据" SelectsOnInvoked="False" Icon="Refresh" />
+                <NavigationViewItem x:Name="ResetData" Content="重置" SelectsOnInvoked="False" Icon="Refresh" />
                 <NavigationViewItem Content="关于" Tag="About">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE946;" />
